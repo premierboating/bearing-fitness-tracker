@@ -56,6 +56,10 @@ While a workout runs, the lock screen and the Dynamic Island show the exercise b
 
 Both are computed from the log, never stored as facts, so they agree on every phone. `clubStanding()` (part2) takes the best estimated single from the last 90 days for the squat, bench and deadlift families (sets of twelve or fewer, Epley/Brzycki blend); when a strict lift is missing, the closest barbell variant stands in and the card says so; tiers are 500, 750, 1000, 1200 and 1500 lb; the "lever" is the lift furthest below its usual share of the next tier (35/25/40). `achvList()` defines about thirty achievements across consistency, strength, volume, cardio and hydration, each with done/progress and, where the log can tell, the day it was earned; `achievements()` records first-earned dates in `state.ach.earned` (merged by earliest date in sync) and reports what is new, which the finish sheet celebrates. The first evaluation after the update records dates without celebrating.
 
+## Goals and the drinks log
+
+Goals live on Progress (`state.goals`, merged by id with the newest edit winning): a weight on a lift, a club tier, a body weight, workouts a week for a stretch, one run of a distance, total cardio distance, or drinks a week under a number. `goalProgress()` reads the value from the log and writes a pace line from the recent trend (`slopePerWeek` over the last 8 weeks of best singles or weigh-ins, or the average rate since the goal was set); goals reached during a workout show on the finish sheet, body-weight goals toast when a weigh-in lands them. The drinks log (`state.drinks`, same shape as water) is off until turned on under You; from that day a day with nothing logged counts as dry, which feeds the Dry week and Dry month badges, the two tiles, and the drinks goal.
+
 ## Sets and reps mid-workout
 
 The Target row on an exercise opens a sheet to change sets, reps and the top of the range (or "until failure"). `retarget()` re-runs the coach for the new range right away: the weight and rep goals update, the draft follows unless sets are already logged, and a checkbox copies the change into the routine for next time.
@@ -81,4 +85,5 @@ node shot85.js                             # the rest alert: settings, tones, no
 node shot86.js                             # the Live Activity bridge and the pause fix
 node shot87.js                             # What you track: confirm before turning a half off, notice in the exercise list, tiles restored
 node shot88.js                             # sets and reps mid-workout, achievements at finish, the club card
+node shot89.js                             # goals of every type with pace lines, the drinks log, merge rules
 ```

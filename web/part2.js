@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.5', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.6', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -975,11 +975,11 @@ function routine(id){ return state.routines.find(r => r.id === id) || null; }
 function fresh(withSample){
   const s = {
     v: 1, sample: !!withSample,
-    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, lightUntil: null, setupDone: !!withSample},
+    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null}, lightUntil: null, setupDone: !!withSample},
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
-    custom: [], recovery: [], water: {}, ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}}, sync: {rev: 0},
+    custom: [], recovery: [], water: {}, drinks: {}, goals: [], ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}}, sync: {rev: 0},
     routines: withSample ? ['push','pull','legs','run'].map(id => routineFromTemplate(TEMPLATES.find(t => t.id === id))) : [],
     plan: withSample ? {0: [], 1: ['push'], 2: ['pull'], 3: ['run'], 4: ['legs'], 5: [], 6: ['run']} : {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []},
     workouts: [], active: null, timer: null, since: todayKey(),
@@ -1010,6 +1010,7 @@ function normalizeState(s){
     if (!s.since) s.since = earliestDate(s.workouts);
     s.deleted = Object.assign({w: {}, r: {}}, s.deleted || {}); s.sync = Object.assign({rev: 0}, s.sync || {});
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
+    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null}, s.settings.alcohol || {});
     return s;
   } catch (e) { return null; }
 }
@@ -1893,7 +1894,7 @@ function clubTierDates(){
 /* ---------- achievements ----------
    Earned from the log itself, so they are the same on every phone and survive a reinstall. Each one knows whether it is done,
    how far along it is, and when it was first earned where the log can say; otherwise the day the app first noticed counts. */
-const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['hydration', 'Hydration']];
+const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['hydration', 'Hydration'], ['drinks', 'Drinks']];
 /* prog is 0..1; line is the short progress text; date is the day it was earned when the log can tell. */
 function achvList(){
   const A = [];
@@ -1948,6 +1949,8 @@ function achvList(){
   /* hydration: days at goal, in a row */
   add('h7', 'hydration', 'Hydrated week', 'Hit your water goal seven days in a row', 'drop', () => hydrationRun(7));
   add('h30', 'hydration', 'Hydrated month', 'Hit your water goal thirty days in a row', 'drop', () => hydrationRun(30));
+  add('dry7', 'drinks', 'Dry week', 'Seven days in a row without a drink', 'leaf', () => dryRun(7));
+  add('dry30', 'drinks', 'Dry month', 'Thirty days in a row without a drink', 'leaf', () => dryRun(30));
   return A;
 }
 function longestRun(){ let b = 0; for (const w of state.workouts) for (const en of w.entries) { if (!RUN_IDS[en.ex]) continue; const d = en.sets.reduce((n, s) => n + (s.mi || 0), 0); if (d > b) b = d; } return b; }
@@ -1970,4 +1973,148 @@ function achievements(){
   if (first) { state.ach.init = today; }
   if (fresh.length || first) save();
   return {all: out, fresh: fresh, earned: out.filter(a => a.earnedOn), next: out.filter(a => !a.earnedOn && a.prog > 0).sort((a, b) => b.prog - a.prog)};
+}
+
+/* ---------- drinks ----------
+   A plain count of standard drinks per day, like the water log. Off until it is turned on under You; from that day on, a day
+   with nothing logged counts as a dry day. A weekly target is the person's own number. */
+const drinksOn = () => !!(state.settings.alcohol && state.settings.alcohol.on);
+const DRINK_KINDS = [['beer', 'Beer'], ['wine', 'Wine'], ['cocktail', 'Cocktail'], ['shot', 'Shot']];
+function drinkLogs(date){ return (state.drinks && state.drinks[date]) || []; }
+function drinksTotal(date){ return drinkLogs(date).reduce((a, x) => a + (x.n || 0), 0); }
+function drinkAdd(date, n, kind){ if (!state.drinks) state.drinks = {}; (state.drinks[date] = state.drinks[date] || []).push({t: Date.now(), n: Math.round(n * 2) / 2, kind: kind || 'other'}); save(); }
+function drinksBetween(from, to){ let n = 0; for (const d in (state.drinks || {})) if (d >= from && d <= to) n += drinksTotal(d); return n; }
+function drinksWeek(date){ const ws = weekStart(date); return drinksBetween(ws, weekKeys(ws)[6]); }
+const drinksWeekly = () => { const a = state.settings.alcohol || {}; return a.weekly === undefined ? 7 : a.weekly; };
+const fmtDrinks = n => (Math.round(n * 2) / 2).toString();
+/* Dry days in a row, counting from the day tracking started; today counts while it is still dry. */
+function dryRun(n){
+  const a = state.settings.alcohol || {}; if (!a.since) return {done: false, prog: 0, line: 'turn on the drinks tracker under You', date: null};
+  let best = 0, run = 0, at = null, k = a.since; const today = todayKey();
+  while (k <= today) { if (drinksTotal(k) > 0) run = 0; else { run++; if (run > best) best = run; if (run >= n && !at) at = k; } k = keyOf(addDays(dateOf(k), 1)); }
+  return {done: best >= n, prog: Math.min(1, Math.max(run, best) / n), line: (best >= n ? n : run) + ' of ' + n + ' days', date: at};
+}
+function dryDaysSince(from){ const a = state.settings.alcohol || {}; if (!a.since) return 0; let n = 0, k = from < a.since ? a.since : from; const today = todayKey(); while (k <= today) { if (!drinksTotal(k)) n++; k = keyOf(addDays(dateOf(k), 1)); } return n; }
+
+/* ---------- goals ----------
+   A goal is a target the log can measure: a weight on a lift, a club tier, a body weight, workouts per week for a stretch, a run,
+   total miles, or drinks under a number per week. Progress is read from the log; a pace line projects the recent trend. */
+const GOAL_TYPES = [['lift', 'Lift a weight'], ['club', 'Join a club'], ['bw', 'Body weight'], ['freq', 'Workouts a week'], ['run', 'Run a distance'], ['miles', 'Total distance'], ['drinks', 'Drinks a week']];
+const GOAL_BY = [['', 'No date'], ['4', '4 weeks'], ['8', '8 weeks'], ['12', '12 weeks'], ['26', '6 months'], ['52', 'A year']];
+const RUN_DISTANCES = [[3.1, '5K'], [6.2, '10K'], [9.3, '15K'], [13.1, 'Half marathon'], [26.2, 'Marathon']];
+const MILE_TOTALS = [25, 50, 100, 250, 500, 1000];
+function goalsList(){ return (state.goals || []).filter(g => !g.removed); }
+function newGoal(type){
+  const g = {id: uid(), type: type, created: todayKey(), updated: Date.now(), by: ''};
+  if (type === 'lift') { const freq = liftFreq(); const ids = Object.keys(freq).filter(id => ex(id).type === 'lift' && !ex(id).time && !ex(id).bw).sort((a, b) => freq[b] - freq[a]); g.ex = ids[0] || 'bench'; const b = bestSingle([g.ex], null); g.target = roundInc((b ? b.e1 : (state.profile.bw ? state.profile.bw : 135)) * 1.1, ex(g.ex)); }
+  else if (type === 'club') { const c = clubStanding(); g.target = c.next || 1000; }
+  else if (type === 'bw') { const bw = state.profile.bw || 180; g.start = Math.round(bw * 10) / 10; g.target = Math.round((bw - 10) * 10) / 10; }
+  else if (type === 'freq') { g.n = weeklyTarget() || 3; g.weeks = 8; }
+  else if (type === 'run') { g.mi = 3.1; }
+  else if (type === 'miles') { g.mi = 100; }
+  else if (type === 'drinks') { g.max = drinksWeekly(); g.weeks = 4; }
+  return g;
+}
+function goalTitle(g){
+  const u = wUnit();
+  if (g.type === 'lift') return ex(g.ex).name + ' ' + dispW(g.target) + ' ' + u;
+  if (g.type === 'club') return g.target.toLocaleString('en-US') + ' lb club';
+  if (g.type === 'bw') return 'Body weight ' + dispW(g.target) + ' ' + u;
+  if (g.type === 'freq') return g.n + ' workout' + (g.n === 1 ? '' : 's') + ' a week for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
+  if (g.type === 'run') { const d = RUN_DISTANCES.find(x => Math.abs(x[0] - g.mi) < 0.05); return 'Run ' + (d ? d[1] : dispD(g.mi) + ' ' + dUnit()); }
+  if (g.type === 'miles') return dispD(g.mi) + ' ' + dUnit() + ' of cardio';
+  if (g.type === 'drinks') return (g.max ? g.max + ' drink' + (g.max === 1 ? '' : 's') + ' a week or fewer' : 'No drinks') + ' for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
+  return 'Goal';
+}
+/* Least squares slope of value per week over the points {d: day offset, v}; null when there is too little to go on. */
+function slopePerWeek(pts){
+  if (pts.length < 3) return null; const span = pts[pts.length - 1].d - pts[0].d; if (span < 14) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.d, 0) / n, my = pts.reduce((a, p) => a + p.v, 0) / n;
+  let num = 0, den = 0; for (const p of pts) { num += (p.d - mx) * (p.v - my); den += (p.d - mx) * (p.d - mx); }
+  return den ? num / den * 7 : null;
+}
+const dayIndex = k => Math.round((dateOf(k) - dateOf('2026-01-01')) / 86400000);
+/* Best estimated single per session for a set of exercises over the last `days` days, as trend points. */
+function liftPoints(ids, days){
+  const since = keyOf(addDays(new Date(), -days)), pts = [];
+  for (const w of state.workouts.slice().sort((a, b) => a.start - b.start)) {
+    if (w.date < since) continue; let best = 0;
+    for (const en of w.entries) { if (ids.indexOf(en.ex) < 0) continue; for (const st of working(en.sets)) { if (!st.w || !st.r || st.r > 12) continue; const v = e1rmBlend(st.w, st.r); if (v > best) best = v; } }
+    if (best) pts.push({d: dayIndex(w.date), v: best});
+  }
+  return pts;
+}
+/* The reading, the target, how far along, and the pace line. */
+function goalProgress(g){
+  const today = todayKey(), u = wUnit(), r = {value: 0, target: 0, prog: 0, line: '', pace: '', unit: ''};
+  const weeksTo = (remaining, slope) => slope > 0 ? remaining / slope : null;
+  const paceFrom = (remaining, slope, enough, what) => {
+    if (!enough) return 'Too early to project; a pace line appears after a few weeks of ' + what + '.';
+    const wk = weeksTo(remaining, slope);
+    if (wk === null) return 'No movement toward it in the last 8 weeks.' + (g.by ? ' The date needs the trend to turn.' : '');
+    if (wk > 104) return 'At the recent pace this is more than two years out.';
+    const eta = keyOf(addDays(new Date(), Math.round(wk * 7)));
+    if (!g.by) return 'At your recent pace, about ' + Math.max(1, Math.round(wk)) + ' week' + (Math.round(wk) === 1 ? '' : 's') + ' away (' + fmtShort(eta) + ').';
+    const diff = (dateOf(g.by) - dateOf(eta)) / 604800000;
+    if (diff >= 0.5) return 'On pace: lands about ' + fmtShort(eta) + ', ' + Math.round(diff) + ' week' + (Math.round(diff) === 1 ? '' : 's') + ' ahead of ' + fmtShort(g.by) + '.';
+    if (diff > -0.5) return 'On pace for ' + fmtShort(g.by) + '.';
+    return 'Behind: at this rate it lands ' + fmtShort(eta) + ', not ' + fmtShort(g.by) + '.';
+  };
+  if (g.type === 'lift') {
+    const since = keyOf(addDays(new Date(), -CLUB_DAYS)); let b = bestSingle([g.ex], since); const old = !b; if (!b) b = bestSingle([g.ex], null);
+    r.value = b ? b.e1 : 0; r.target = g.target; r.prog = Math.min(1, r.value / g.target); r.unit = u;
+    r.line = dispW(Math.round(r.value)) + ' of ' + dispW(g.target) + ' ' + u + (b ? ' · best set ' + dispW(b.w) + ' × ' + b.r + (old ? ', more than ' + CLUB_DAYS + ' days ago' : '') : '');
+    const pts = liftPoints([g.ex], 84), slope = slopePerWeek(pts);
+    r.pace = paceFrom(g.target - r.value, slope, slope !== null, ex(g.ex).name.toLowerCase());
+  } else if (g.type === 'club') {
+    const c = clubStanding(); r.value = c.total; r.target = g.target; r.prog = Math.min(1, c.total / g.target); r.unit = u;
+    r.line = fmtVol(c.total) + ' of ' + fmtVol(g.target) + ' ' + u + (c.have < 3 ? ' · ' + c.have + ' of 3 lifts logged' : '');
+    let slope = 0, enough = false; for (const L of CLUB_LIFTS) { const s = slopePerWeek(liftPoints(L.strict.concat(L.standin), 84)); if (s !== null) { slope += s; enough = true; } }
+    r.pace = c.have < 3 ? 'Log all three lifts to project a date.' : paceFrom(g.target - c.total, slope, enough, 'the big three');
+  } else if (g.type === 'bw') {
+    const list = state.bodyweights.slice().sort((a, b) => a.date < b.date ? -1 : 1), last = list[list.length - 1];
+    const cur = last ? last.lb : (state.profile.bw || 0), start = g.start || cur, down = g.target < start;
+    r.value = cur; r.target = g.target; r.unit = u;
+    const total = Math.abs(start - g.target), gone = down ? start - cur : cur - start;
+    r.prog = total ? Math.min(1, Math.max(0, gone / total)) : (cur ? 1 : 0);
+    r.line = dispW(cur) + ' ' + u + ' now · ' + (down ? 'started ' : 'started ') + dispW(start) + ', going to ' + dispW(g.target);
+    const since = keyOf(addDays(new Date(), -56)), pts = list.filter(x => x.date >= since).map(x => ({d: dayIndex(x.date), v: x.lb})), slope = slopePerWeek(pts);
+    const remaining = down ? cur - g.target : g.target - cur, toward = slope === null ? null : (down ? -slope : slope);
+    r.pace = paceFrom(remaining, toward, slope !== null, 'weigh-ins');
+  } else if (g.type === 'freq') {
+    const per = {}; state.workouts.forEach(w => { if (w.date >= weekStart(g.created)) { const k = weekStart(w.date); per[k] = (per[k] || 0) + 1; } });
+    let run = 0, k = weekStart(today); const thisWeek = per[k] || 0;
+    if (thisWeek < g.n) k = keyOf(addDays(dateOf(k), -7));
+    while ((per[k] || 0) >= g.n && k >= weekStart(g.created)) { run++; k = keyOf(addDays(dateOf(k), -7)); }
+    r.value = run; r.target = g.weeks; r.prog = Math.min(1, run / g.weeks);
+    r.line = run + ' of ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's') + ' in a row';
+    r.pace = thisWeek >= g.n ? 'This week is in the bag: ' + thisWeek + ' of ' + g.n + '.' : 'This week: ' + thisWeek + ' of ' + g.n + ' so far' + (run ? ', streak at ' + run + '.' : '.');
+  } else if (g.type === 'run') {
+    let best = 0, at = null; for (const w of state.workouts) { if (w.date < g.created) continue; for (const en of w.entries) { if (!RUN_IDS[en.ex]) continue; const d = en.sets.reduce((n, s) => n + (s.mi || 0), 0); if (d > best) { best = d; at = w.date; } } }
+    r.value = best; r.target = g.mi; r.prog = Math.min(1, best / g.mi); r.unit = dUnit();
+    r.line = 'Longest run ' + dispD(best) + ' of ' + dispD(g.mi) + ' ' + dUnit() + (at ? ' (' + fmtShort(at) + ')' : '');
+    r.pace = best >= g.mi ? '' : best ? 'Add about 10% a week and ' + dispD(g.mi) + ' comes in roughly ' + Math.max(1, Math.ceil(Math.log(g.mi / best) / Math.log(1.1))) + ' weeks.' : 'Log a run to start.';
+  } else if (g.type === 'miles') {
+    let mi = 0; for (const w of state.workouts) if (w.date >= g.created) mi += cardioOf(w).mi;
+    r.value = mi; r.target = g.mi; r.prog = Math.min(1, mi / g.mi); r.unit = dUnit();
+    r.line = dispD(mi) + ' of ' + dispD(g.mi) + ' ' + dUnit() + ' since ' + fmtShort(g.created);
+    const weeks = Math.max(1, (dateOf(today) - dateOf(g.created)) / 604800000), rate = mi / weeks;
+    r.pace = paceFrom(g.mi - mi, rate, weeks >= 2 && mi > 0, 'cardio');
+  } else if (g.type === 'drinks') {
+    const start = weekStart(g.created), cur = weekStart(today); let run = 0, k = keyOf(addDays(dateOf(cur), -7));
+    while (k >= start && drinksWeek(k) <= g.max) { run++; k = keyOf(addDays(dateOf(k), -7)); }
+    const thisWeek = drinksWeek(today);
+    r.value = run; r.target = g.weeks; r.prog = Math.min(1, run / g.weeks);
+    r.line = run + ' of ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's') + ' under ' + g.max + ' in a row';
+    r.pace = thisWeek > g.max ? 'This week is over the line at ' + fmtDrinks(thisWeek) + '; the streak restarts next week.' : 'This week so far: ' + fmtDrinks(thisWeek) + ' of ' + g.max + '.';
+  }
+  r.done = r.prog >= 1;
+  return r;
+}
+/* Evaluate every goal, mark the ones just reached, and return them for the celebration. */
+function goalsCheck(){
+  const fresh = [];
+  for (const g of goalsList()) { if (g.done) continue; const p = goalProgress(g); if (p.done) { g.done = todayKey(); g.updated = Date.now(); fresh.push(g); } }
+  if (fresh.length) save();
+  return fresh;
 }

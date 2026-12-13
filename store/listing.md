@@ -40,8 +40,11 @@ Schedule by weekday, or as a repeating sequence of training days and rest days. 
 PROGRESS THAT MEANS SOMETHING
 An athlete score out of 100 built from strength, cardio and consistency. Strength standards for the main lifts, one-rep max trends, your 1000 lb club total with the lift that moves it most, and achievements earned straight from your log.
 
-HYDRATION
-A daily water goal from your body weight and the day's training, with quick-add buttons.
+GOALS
+A weight on a lift, a club, a body weight, workouts a week, a run or a mileage total, each with a pace line that says whether you are on track.
+
+HYDRATION AND DRINKS
+A daily water goal from your body weight and the day's training, with quick-add buttons. An optional drinks log with a weekly number you set and dry-day streaks.
 
 EXERCISE LIBRARY
 More than 800 movements with how-to notes, plus your own custom exercises.

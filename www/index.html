@@ -254,6 +254,14 @@
   input[type=checkbox]{accent-color:var(--accent); width:18px; height:18px}
   .newbadge{margin-top:12px; padding:12px 14px; border-radius:var(--radius-sm); background:var(--good-soft); border:1px solid rgba(143,162,113,.45)}
 
+  /* goals and drinks */
+  .goalrow{display:block; width:100%; text-align:left; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; color:var(--text); font:inherit; cursor:pointer}
+  .goalrow .nm{font-weight:700; font-size:15px} .goalrow .pbar{margin:8px 0 6px}
+  .pbar.done i{background:var(--good)}
+  .lvlbar.over i{background:var(--warn)}
+  .wday.had i::after{background:var(--warn); opacity:.85} .wday.dry.today i{outline:1px solid var(--accent)}
+  .goalopts label{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); margin-bottom:10px} .goalopts select{width:100%; color:var(--text)} .goalopts .stepper-wrap{margin-bottom:10px}
+
   /* Chart */
   .chart{width:100%; height:auto; display:block; font-family:var(--body)}
   .chart text{fill:var(--muted); font-size:11px}
@@ -525,7 +533,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.5', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.6', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -1494,11 +1502,11 @@ function routine(id){ return state.routines.find(r => r.id === id) || null; }
 function fresh(withSample){
   const s = {
     v: 1, sample: !!withSample,
-    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, lightUntil: null, setupDone: !!withSample},
+    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null}, lightUntil: null, setupDone: !!withSample},
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
-    custom: [], recovery: [], water: {}, ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}}, sync: {rev: 0},
+    custom: [], recovery: [], water: {}, drinks: {}, goals: [], ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}}, sync: {rev: 0},
     routines: withSample ? ['push','pull','legs','run'].map(id => routineFromTemplate(TEMPLATES.find(t => t.id === id))) : [],
     plan: withSample ? {0: [], 1: ['push'], 2: ['pull'], 3: ['run'], 4: ['legs'], 5: [], 6: ['run']} : {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []},
     workouts: [], active: null, timer: null, since: todayKey(),
@@ -1529,6 +1537,7 @@ function normalizeState(s){
     if (!s.since) s.since = earliestDate(s.workouts);
     s.deleted = Object.assign({w: {}, r: {}}, s.deleted || {}); s.sync = Object.assign({rev: 0}, s.sync || {});
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
+    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null}, s.settings.alcohol || {});
     return s;
   } catch (e) { return null; }
 }
@@ -2412,7 +2421,7 @@ function clubTierDates(){
 /* ---------- achievements ----------
    Earned from the log itself, so they are the same on every phone and survive a reinstall. Each one knows whether it is done,
    how far along it is, and when it was first earned where the log can say; otherwise the day the app first noticed counts. */
-const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['hydration', 'Hydration']];
+const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['hydration', 'Hydration'], ['drinks', 'Drinks']];
 /* prog is 0..1; line is the short progress text; date is the day it was earned when the log can tell. */
 function achvList(){
   const A = [];
@@ -2467,6 +2476,8 @@ function achvList(){
   /* hydration: days at goal, in a row */
   add('h7', 'hydration', 'Hydrated week', 'Hit your water goal seven days in a row', 'drop', () => hydrationRun(7));
   add('h30', 'hydration', 'Hydrated month', 'Hit your water goal thirty days in a row', 'drop', () => hydrationRun(30));
+  add('dry7', 'drinks', 'Dry week', 'Seven days in a row without a drink', 'leaf', () => dryRun(7));
+  add('dry30', 'drinks', 'Dry month', 'Thirty days in a row without a drink', 'leaf', () => dryRun(30));
   return A;
 }
 function longestRun(){ let b = 0; for (const w of state.workouts) for (const en of w.entries) { if (!RUN_IDS[en.ex]) continue; const d = en.sets.reduce((n, s) => n + (s.mi || 0), 0); if (d > b) b = d; } return b; }
@@ -2489,6 +2500,150 @@ function achievements(){
   if (first) { state.ach.init = today; }
   if (fresh.length || first) save();
   return {all: out, fresh: fresh, earned: out.filter(a => a.earnedOn), next: out.filter(a => !a.earnedOn && a.prog > 0).sort((a, b) => b.prog - a.prog)};
+}
+
+/* ---------- drinks ----------
+   A plain count of standard drinks per day, like the water log. Off until it is turned on under You; from that day on, a day
+   with nothing logged counts as a dry day. A weekly target is the person's own number. */
+const drinksOn = () => !!(state.settings.alcohol && state.settings.alcohol.on);
+const DRINK_KINDS = [['beer', 'Beer'], ['wine', 'Wine'], ['cocktail', 'Cocktail'], ['shot', 'Shot']];
+function drinkLogs(date){ return (state.drinks && state.drinks[date]) || []; }
+function drinksTotal(date){ return drinkLogs(date).reduce((a, x) => a + (x.n || 0), 0); }
+function drinkAdd(date, n, kind){ if (!state.drinks) state.drinks = {}; (state.drinks[date] = state.drinks[date] || []).push({t: Date.now(), n: Math.round(n * 2) / 2, kind: kind || 'other'}); save(); }
+function drinksBetween(from, to){ let n = 0; for (const d in (state.drinks || {})) if (d >= from && d <= to) n += drinksTotal(d); return n; }
+function drinksWeek(date){ const ws = weekStart(date); return drinksBetween(ws, weekKeys(ws)[6]); }
+const drinksWeekly = () => { const a = state.settings.alcohol || {}; return a.weekly === undefined ? 7 : a.weekly; };
+const fmtDrinks = n => (Math.round(n * 2) / 2).toString();
+/* Dry days in a row, counting from the day tracking started; today counts while it is still dry. */
+function dryRun(n){
+  const a = state.settings.alcohol || {}; if (!a.since) return {done: false, prog: 0, line: 'turn on the drinks tracker under You', date: null};
+  let best = 0, run = 0, at = null, k = a.since; const today = todayKey();
+  while (k <= today) { if (drinksTotal(k) > 0) run = 0; else { run++; if (run > best) best = run; if (run >= n && !at) at = k; } k = keyOf(addDays(dateOf(k), 1)); }
+  return {done: best >= n, prog: Math.min(1, Math.max(run, best) / n), line: (best >= n ? n : run) + ' of ' + n + ' days', date: at};
+}
+function dryDaysSince(from){ const a = state.settings.alcohol || {}; if (!a.since) return 0; let n = 0, k = from < a.since ? a.since : from; const today = todayKey(); while (k <= today) { if (!drinksTotal(k)) n++; k = keyOf(addDays(dateOf(k), 1)); } return n; }
+
+/* ---------- goals ----------
+   A goal is a target the log can measure: a weight on a lift, a club tier, a body weight, workouts per week for a stretch, a run,
+   total miles, or drinks under a number per week. Progress is read from the log; a pace line projects the recent trend. */
+const GOAL_TYPES = [['lift', 'Lift a weight'], ['club', 'Join a club'], ['bw', 'Body weight'], ['freq', 'Workouts a week'], ['run', 'Run a distance'], ['miles', 'Total distance'], ['drinks', 'Drinks a week']];
+const GOAL_BY = [['', 'No date'], ['4', '4 weeks'], ['8', '8 weeks'], ['12', '12 weeks'], ['26', '6 months'], ['52', 'A year']];
+const RUN_DISTANCES = [[3.1, '5K'], [6.2, '10K'], [9.3, '15K'], [13.1, 'Half marathon'], [26.2, 'Marathon']];
+const MILE_TOTALS = [25, 50, 100, 250, 500, 1000];
+function goalsList(){ return (state.goals || []).filter(g => !g.removed); }
+function newGoal(type){
+  const g = {id: uid(), type: type, created: todayKey(), updated: Date.now(), by: ''};
+  if (type === 'lift') { const freq = liftFreq(); const ids = Object.keys(freq).filter(id => ex(id).type === 'lift' && !ex(id).time && !ex(id).bw).sort((a, b) => freq[b] - freq[a]); g.ex = ids[0] || 'bench'; const b = bestSingle([g.ex], null); g.target = roundInc((b ? b.e1 : (state.profile.bw ? state.profile.bw : 135)) * 1.1, ex(g.ex)); }
+  else if (type === 'club') { const c = clubStanding(); g.target = c.next || 1000; }
+  else if (type === 'bw') { const bw = state.profile.bw || 180; g.start = Math.round(bw * 10) / 10; g.target = Math.round((bw - 10) * 10) / 10; }
+  else if (type === 'freq') { g.n = weeklyTarget() || 3; g.weeks = 8; }
+  else if (type === 'run') { g.mi = 3.1; }
+  else if (type === 'miles') { g.mi = 100; }
+  else if (type === 'drinks') { g.max = drinksWeekly(); g.weeks = 4; }
+  return g;
+}
+function goalTitle(g){
+  const u = wUnit();
+  if (g.type === 'lift') return ex(g.ex).name + ' ' + dispW(g.target) + ' ' + u;
+  if (g.type === 'club') return g.target.toLocaleString('en-US') + ' lb club';
+  if (g.type === 'bw') return 'Body weight ' + dispW(g.target) + ' ' + u;
+  if (g.type === 'freq') return g.n + ' workout' + (g.n === 1 ? '' : 's') + ' a week for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
+  if (g.type === 'run') { const d = RUN_DISTANCES.find(x => Math.abs(x[0] - g.mi) < 0.05); return 'Run ' + (d ? d[1] : dispD(g.mi) + ' ' + dUnit()); }
+  if (g.type === 'miles') return dispD(g.mi) + ' ' + dUnit() + ' of cardio';
+  if (g.type === 'drinks') return (g.max ? g.max + ' drink' + (g.max === 1 ? '' : 's') + ' a week or fewer' : 'No drinks') + ' for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
+  return 'Goal';
+}
+/* Least squares slope of value per week over the points {d: day offset, v}; null when there is too little to go on. */
+function slopePerWeek(pts){
+  if (pts.length < 3) return null; const span = pts[pts.length - 1].d - pts[0].d; if (span < 14) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.d, 0) / n, my = pts.reduce((a, p) => a + p.v, 0) / n;
+  let num = 0, den = 0; for (const p of pts) { num += (p.d - mx) * (p.v - my); den += (p.d - mx) * (p.d - mx); }
+  return den ? num / den * 7 : null;
+}
+const dayIndex = k => Math.round((dateOf(k) - dateOf('2026-01-01')) / 86400000);
+/* Best estimated single per session for a set of exercises over the last `days` days, as trend points. */
+function liftPoints(ids, days){
+  const since = keyOf(addDays(new Date(), -days)), pts = [];
+  for (const w of state.workouts.slice().sort((a, b) => a.start - b.start)) {
+    if (w.date < since) continue; let best = 0;
+    for (const en of w.entries) { if (ids.indexOf(en.ex) < 0) continue; for (const st of working(en.sets)) { if (!st.w || !st.r || st.r > 12) continue; const v = e1rmBlend(st.w, st.r); if (v > best) best = v; } }
+    if (best) pts.push({d: dayIndex(w.date), v: best});
+  }
+  return pts;
+}
+/* The reading, the target, how far along, and the pace line. */
+function goalProgress(g){
+  const today = todayKey(), u = wUnit(), r = {value: 0, target: 0, prog: 0, line: '', pace: '', unit: ''};
+  const weeksTo = (remaining, slope) => slope > 0 ? remaining / slope : null;
+  const paceFrom = (remaining, slope, enough, what) => {
+    if (!enough) return 'Too early to project; a pace line appears after a few weeks of ' + what + '.';
+    const wk = weeksTo(remaining, slope);
+    if (wk === null) return 'No movement toward it in the last 8 weeks.' + (g.by ? ' The date needs the trend to turn.' : '');
+    if (wk > 104) return 'At the recent pace this is more than two years out.';
+    const eta = keyOf(addDays(new Date(), Math.round(wk * 7)));
+    if (!g.by) return 'At your recent pace, about ' + Math.max(1, Math.round(wk)) + ' week' + (Math.round(wk) === 1 ? '' : 's') + ' away (' + fmtShort(eta) + ').';
+    const diff = (dateOf(g.by) - dateOf(eta)) / 604800000;
+    if (diff >= 0.5) return 'On pace: lands about ' + fmtShort(eta) + ', ' + Math.round(diff) + ' week' + (Math.round(diff) === 1 ? '' : 's') + ' ahead of ' + fmtShort(g.by) + '.';
+    if (diff > -0.5) return 'On pace for ' + fmtShort(g.by) + '.';
+    return 'Behind: at this rate it lands ' + fmtShort(eta) + ', not ' + fmtShort(g.by) + '.';
+  };
+  if (g.type === 'lift') {
+    const since = keyOf(addDays(new Date(), -CLUB_DAYS)); let b = bestSingle([g.ex], since); const old = !b; if (!b) b = bestSingle([g.ex], null);
+    r.value = b ? b.e1 : 0; r.target = g.target; r.prog = Math.min(1, r.value / g.target); r.unit = u;
+    r.line = dispW(Math.round(r.value)) + ' of ' + dispW(g.target) + ' ' + u + (b ? ' · best set ' + dispW(b.w) + ' × ' + b.r + (old ? ', more than ' + CLUB_DAYS + ' days ago' : '') : '');
+    const pts = liftPoints([g.ex], 84), slope = slopePerWeek(pts);
+    r.pace = paceFrom(g.target - r.value, slope, slope !== null, ex(g.ex).name.toLowerCase());
+  } else if (g.type === 'club') {
+    const c = clubStanding(); r.value = c.total; r.target = g.target; r.prog = Math.min(1, c.total / g.target); r.unit = u;
+    r.line = fmtVol(c.total) + ' of ' + fmtVol(g.target) + ' ' + u + (c.have < 3 ? ' · ' + c.have + ' of 3 lifts logged' : '');
+    let slope = 0, enough = false; for (const L of CLUB_LIFTS) { const s = slopePerWeek(liftPoints(L.strict.concat(L.standin), 84)); if (s !== null) { slope += s; enough = true; } }
+    r.pace = c.have < 3 ? 'Log all three lifts to project a date.' : paceFrom(g.target - c.total, slope, enough, 'the big three');
+  } else if (g.type === 'bw') {
+    const list = state.bodyweights.slice().sort((a, b) => a.date < b.date ? -1 : 1), last = list[list.length - 1];
+    const cur = last ? last.lb : (state.profile.bw || 0), start = g.start || cur, down = g.target < start;
+    r.value = cur; r.target = g.target; r.unit = u;
+    const total = Math.abs(start - g.target), gone = down ? start - cur : cur - start;
+    r.prog = total ? Math.min(1, Math.max(0, gone / total)) : (cur ? 1 : 0);
+    r.line = dispW(cur) + ' ' + u + ' now · ' + (down ? 'started ' : 'started ') + dispW(start) + ', going to ' + dispW(g.target);
+    const since = keyOf(addDays(new Date(), -56)), pts = list.filter(x => x.date >= since).map(x => ({d: dayIndex(x.date), v: x.lb})), slope = slopePerWeek(pts);
+    const remaining = down ? cur - g.target : g.target - cur, toward = slope === null ? null : (down ? -slope : slope);
+    r.pace = paceFrom(remaining, toward, slope !== null, 'weigh-ins');
+  } else if (g.type === 'freq') {
+    const per = {}; state.workouts.forEach(w => { if (w.date >= weekStart(g.created)) { const k = weekStart(w.date); per[k] = (per[k] || 0) + 1; } });
+    let run = 0, k = weekStart(today); const thisWeek = per[k] || 0;
+    if (thisWeek < g.n) k = keyOf(addDays(dateOf(k), -7));
+    while ((per[k] || 0) >= g.n && k >= weekStart(g.created)) { run++; k = keyOf(addDays(dateOf(k), -7)); }
+    r.value = run; r.target = g.weeks; r.prog = Math.min(1, run / g.weeks);
+    r.line = run + ' of ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's') + ' in a row';
+    r.pace = thisWeek >= g.n ? 'This week is in the bag: ' + thisWeek + ' of ' + g.n + '.' : 'This week: ' + thisWeek + ' of ' + g.n + ' so far' + (run ? ', streak at ' + run + '.' : '.');
+  } else if (g.type === 'run') {
+    let best = 0, at = null; for (const w of state.workouts) { if (w.date < g.created) continue; for (const en of w.entries) { if (!RUN_IDS[en.ex]) continue; const d = en.sets.reduce((n, s) => n + (s.mi || 0), 0); if (d > best) { best = d; at = w.date; } } }
+    r.value = best; r.target = g.mi; r.prog = Math.min(1, best / g.mi); r.unit = dUnit();
+    r.line = 'Longest run ' + dispD(best) + ' of ' + dispD(g.mi) + ' ' + dUnit() + (at ? ' (' + fmtShort(at) + ')' : '');
+    r.pace = best >= g.mi ? '' : best ? 'Add about 10% a week and ' + dispD(g.mi) + ' comes in roughly ' + Math.max(1, Math.ceil(Math.log(g.mi / best) / Math.log(1.1))) + ' weeks.' : 'Log a run to start.';
+  } else if (g.type === 'miles') {
+    let mi = 0; for (const w of state.workouts) if (w.date >= g.created) mi += cardioOf(w).mi;
+    r.value = mi; r.target = g.mi; r.prog = Math.min(1, mi / g.mi); r.unit = dUnit();
+    r.line = dispD(mi) + ' of ' + dispD(g.mi) + ' ' + dUnit() + ' since ' + fmtShort(g.created);
+    const weeks = Math.max(1, (dateOf(today) - dateOf(g.created)) / 604800000), rate = mi / weeks;
+    r.pace = paceFrom(g.mi - mi, rate, weeks >= 2 && mi > 0, 'cardio');
+  } else if (g.type === 'drinks') {
+    const start = weekStart(g.created), cur = weekStart(today); let run = 0, k = keyOf(addDays(dateOf(cur), -7));
+    while (k >= start && drinksWeek(k) <= g.max) { run++; k = keyOf(addDays(dateOf(k), -7)); }
+    const thisWeek = drinksWeek(today);
+    r.value = run; r.target = g.weeks; r.prog = Math.min(1, run / g.weeks);
+    r.line = run + ' of ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's') + ' under ' + g.max + ' in a row';
+    r.pace = thisWeek > g.max ? 'This week is over the line at ' + fmtDrinks(thisWeek) + '; the streak restarts next week.' : 'This week so far: ' + fmtDrinks(thisWeek) + ' of ' + g.max + '.';
+  }
+  r.done = r.prog >= 1;
+  return r;
+}
+/* Evaluate every goal, mark the ones just reached, and return them for the celebration. */
+function goalsCheck(){
+  const fresh = [];
+  for (const g of goalsList()) { if (g.done) continue; const p = goalProgress(g); if (p.done) { g.done = todayKey(); g.updated = Date.now(); fresh.push(g); } }
+  if (fresh.length) save();
+  return fresh;
 }
 /* ---------- elements ---------- */
 const app = $('#app'), screenEl = $('#screen'), tabsEl = $('#tabs'), bannerEl = $('#banner'), restEl = $('#restbar'), modalEl = $('#modal');
@@ -2647,7 +2802,7 @@ function renderToday(){
   if (selDay && selDay !== tk) main = dayCard(selDay);
   return '<div class="masthead"><span class="brand" role="img" aria-label="Bearing">' + BRAND.wordmark + '</span></div>' +
     '<div class="topbar"><div><div class="eyebrow">' + fmtLong(tk) + '</div><h1 class="title">' + esc(title) + '</h1></div></div>' +
-    '<div class="stack">' + weeksStrip(ws) + main + recoveryCard(tk) + waterCard(tk) + installCard() + backupCard() + bwNudge() + metricsTiles() + recentCard() + '</div>';
+    '<div class="stack">' + weeksStrip(ws) + main + recoveryCard(tk) + waterCard(tk) + drinksCard(tk) + installCard() + backupCard() + bwNudge() + metricsTiles() + recentCard() + '</div>';
 }
 /* A finished workout becomes a routine: each exercise keeps its set count and the rep range you actually hit. */
 /* Did the workout drift from its routine: exercises added, removed, swapped or reordered? Skipped exercises still count as kept. */
@@ -2805,6 +2960,8 @@ function metricsTiles(){
   if (m.walk && cardioOn()) tiles.push(tile(dispD(miles(d30, ['walk', 'inclinewalk', 'hike'])), 'Walked', dUnit() + ', last 30 days'));
   if (m.cycle && cardioOn()) tiles.push(tile(dispD(miles(d30, ['bike', 'assaultbike'])), 'Cycled', dUnit() + ', last 30 days'));
   if (m.swim && cardioOn()) tiles.push(tile(dispD(miles(d30, ['swim'])), 'Swam', dUnit() + ', last 30 days'));
+  if (m.drinks7 && drinksOn()) tiles.push(tile(fmtDrinks(drinksBetween(d7, todayKey())), 'Drinks', 'last 7 days' + (drinksWeekly() ? ', your number is ' + drinksWeekly() + ' a week' : '')));
+  if (m.dry30 && drinksOn()) tiles.push(tile(dryDaysSince(d30), 'Dry days', 'last 30 days'));
   for (const k of recKinds()) { if (m[k[0] + '7']) { const list = recoverySince(d7, k[0]); tiles.push(tile(list.length, k[1], list.length ? list.reduce((n, r) => n + r.min, 0) + ' min, last 7 days' : 'sessions, last 7 days')); } }
   return tiles.length ? '<div class="tiles">' + tiles.join('') + '</div>' : '';
 }
@@ -3166,7 +3323,7 @@ function renderProgress(){
   const freq = {}; for (const w of state.workouts) for (const en of w.entries) if (en.sets.length) freq[en.ex] = (freq[en.ex] || 0) + 1;
   const exIds = Object.keys(freq).filter(id => freq[id] >= 2).sort((a, b) => ((ex(a).type === 'cardio') - (ex(b).type === 'cardio')) || (freq[b] - freq[a]));
   let sel = state.ui.progEx; if (!sel || exIds.indexOf(sel) < 0) sel = exIds[0] || null;
-  return header(streak ? streak + '-week streak' : 'Progress') + '<div class="stack">' + (scoreOn() ? scoreCard() : (liftOn() ? standardsCard(true) : '')) + (liftOn() ? clubCard() : '') + achievementsCard() + picksCard() +
+  return header(streak ? streak + '-week streak' : 'Progress') + '<div class="stack">' + (scoreOn() ? scoreCard() : (liftOn() ? standardsCard(true) : '')) + goalsCard() + (liftOn() ? clubCard() : '') + achievementsCard() + picksCard() +
     '<div class="tiles">' + tile(weekW.length, 'This week', 'of ' + weeklyTarget() + (goalDays() ? ' goal' : ' planned')) + tile(streak, 'Week streak', streak ? 'weeks in a row with a workout' : 'log a workout to start one') +
       (liftOn() ? tile(fmtVol(vol), 'Lifted this week', wUnit() + ' total') + tile(prs30, 'PRs', 'last 30 days') + tile(keptPct === null ? 'n/a' : keptPct + '%', 'Targets kept', keptPct === null ? 'no targets logged yet' : 'sets done at the suggested weight, 30 days')
         : tile(Math.round(weekW.reduce((n, w) => n + cardioOf(w).sec, 0) / 60), 'Cardio this week', 'minutes') + tile(dispD(weekW.reduce((n, w) => n + cardioOf(w).mi, 0)), 'Distance this week', dUnit()) + tile(Math.round(cardioScore(todayKey()).weekly).toLocaleString('en-US'), 'Cardio load', 'MET-min a week, 4-week average')) +
@@ -3317,8 +3474,8 @@ function bodyweightCard(){
     '<div class="row" style="margin-top:8px"><span class="grow" style="font-weight:600">Body fat %</span><select class="sm" data-set="showBf" style="width:160px"><option value="0"' + (!s.showBf ? ' selected' : '') + '>Hidden</option><option value="1"' + (s.showBf ? ' selected' : '') + '>Shown</option></select></div>' +
     (list.length ? '<div class="eyebrow" style="margin-top:14px">Recent weigh-ins</div><div class="stack" style="gap:0;margin-top:4px">' + list.slice(-5).reverse().map(x => '<div class="between small" style="padding:7px 0;border-top:1px solid var(--border)"><span>' + esc(fmtLong(x.date)) + (x.t ? ' <span class="muted">· ' + fmtTime(x.t) + '</span>' : '') + '</span><span class="num"><b>' + dispW(x.lb) + ' ' + wUnit() + '</b>' + (x.bf ? ' <span class="muted">· ' + x.bf + '%</span>' : '') + '</span></div>').join('') + '</div><div class="tiny faint" style="margin-top:8px">' + list.length + ' entries · <button class="btn link small" data-act="bw-undo">remove the latest</button></div>' : '') + '</div>';
 }
-const METRICS = [['score', 'Athlete score'], ['days7', 'Workout days, this week'], ['days30', 'Workout days, 30 days'], ['days60', 'Workout days, 60 days'], ['days90', 'Workout days, 90 days'], ['lifted7', 'Lifted, 7 days', 'lift'], ['lifted30', 'Lifted, 30 days', 'lift'], ['bwChange', 'Body weight change'], ['cardio7', 'Cardio minutes, 7 days', 'cardio'], ['run', 'Miles run, 30 days', 'cardio'], ['walk', 'Miles walked, 30 days', 'cardio'], ['cycle', 'Miles cycled, 30 days', 'cardio'], ['swim', 'Swim distance, 30 days', 'cardio'], ['sauna7', 'Sauna, 7 days', 'rec:sauna'], ['cold7', 'Cold tub, 7 days', 'rec:cold'], ['hot7', 'Hot tub, 7 days', 'rec:hot']];
-const metricsAvailable = () => METRICS.filter(x => (x[0] === 'score' ? (scoreOn() || liftOn()) : true) && (!x[2] || (x[2] === 'lift' ? liftOn() : x[2] === 'cardio' ? cardioOn() : !!(state.settings.rec && state.settings.rec[x[2].slice(4)]))));
+const METRICS = [['score', 'Athlete score'], ['days7', 'Workout days, this week'], ['days30', 'Workout days, 30 days'], ['days60', 'Workout days, 60 days'], ['days90', 'Workout days, 90 days'], ['lifted7', 'Lifted, 7 days', 'lift'], ['lifted30', 'Lifted, 30 days', 'lift'], ['bwChange', 'Body weight change'], ['cardio7', 'Cardio minutes, 7 days', 'cardio'], ['run', 'Miles run, 30 days', 'cardio'], ['walk', 'Miles walked, 30 days', 'cardio'], ['cycle', 'Miles cycled, 30 days', 'cardio'], ['swim', 'Swim distance, 30 days', 'cardio'], ['sauna7', 'Sauna, 7 days', 'rec:sauna'], ['cold7', 'Cold tub, 7 days', 'rec:cold'], ['hot7', 'Hot tub, 7 days', 'rec:hot'], ['drinks7', 'Drinks, 7 days', 'drinks'], ['dry30', 'Dry days, 30 days', 'drinks']];
+const metricsAvailable = () => METRICS.filter(x => (x[0] === 'score' ? (scoreOn() || liftOn()) : true) && (!x[2] || (x[2] === 'lift' ? liftOn() : x[2] === 'cardio' ? cardioOn() : x[2] === 'drinks' ? drinksOn() : !!(state.settings.rec && state.settings.rec[x[2].slice(4)]))));
 const metricLabel = x => x[0] === 'score' && !scoreOn() ? 'Strength level' : x[1];
 function metricsCard(){
   const m = state.settings.metrics;
@@ -3392,7 +3549,7 @@ function trackCard(){
   const on = scoreOn();
   return '<div class="card"><div class="h3" style="margin-bottom:4px">What you track</div><p class="small muted" style="margin:0 0 10px">Turn off the part of the app you do not use. Lifting or cardio stays on.</p><div class="toggles">' + chip('lift', 'Lifting', t.lift) + chip('cardio', 'Cardio', t.cardio) + '</div><div class="tiny muted" style="margin-top:10px">' + line + '</div>' +
     '<div class="divider" style="margin:12px 0"></div><div style="font-weight:600;margin-bottom:6px">Recovery</div><div class="toggles">' + REC_KINDS.map(k => '<button class="chip' + (state.settings.rec[k[0]] ? ' on' : '') + '" data-act="rec-kind" data-k="' + k[0] + '" aria-pressed="' + (state.settings.rec[k[0]] ? 'true' : 'false') + '">' + k[1] + (state.settings.rec[k[0]] ? ' ✓' : '') + '</button>').join('') + '</div><div class="tiny muted" style="margin-top:10px">' + (recoveryOn() ? 'Sessions log from Today in minutes, with a temperature if you want, and stay out of the score.' : 'Turn one on to log sessions from Today.') + '</div>' +
-    waterSettings() +
+    waterSettings() + alcoholSettings() +
     '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Athlete score</div><div class="tiny muted">' + (on ? 'The 0 to 100 score leads Progress and Today.' : (t.lift ? 'Off. Strength standards lead Progress and Today instead.' : 'Off. Progress leads with your cardio numbers.')) + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="score-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div></div>';
 }
 function waterSettings(){
@@ -3402,6 +3559,81 @@ function waterSettings(){
       (s.goal ? '<div style="margin-top:6px"><button class="btn link small" data-act="water-auto">Use my body weight instead (' + dispVol(waterAutoGoal()) + ' ' + u + ')</button></div>' : '') +
       '<div class="row" style="margin-top:8px;gap:8px"><span class="small grow">Add more on training and sauna days</span><button class="chip' + (bonus ? ' on' : '') + '" data-act="water-bonus" aria-pressed="' + (bonus ? 'true' : 'false') + '">' + (bonus ? 'On ✓' : 'Off') + '</button></div>' : '');
 }
+/* ---------- goals ---------- */
+function goalRow(g, p){
+  const pct = Math.round(100 * p.prog);
+  return '<button class="goalrow" data-act="goal-edit" data-id="' + g.id + '"><div class="between" style="gap:10px"><span class="nm">' + esc(goalTitle(g)) + '</span><span class="num small muted" style="white-space:nowrap;flex:none">' + (g.done ? 'Reached ' + fmtShort(g.done) : (g.by ? 'by ' + fmtShort(g.by) : pct + '%')) + '</span></div>' +
+    '<div class="pbar' + (g.done ? ' done' : '') + '"><i style="width:' + (g.done ? 100 : pct) + '%"></i></div>' +
+    (g.done ? '' : '<div class="tiny muted">' + esc(p.line) + '</div>') + (p.pace && !g.done ? '<div class="tiny" style="margin-top:2px;color:' + (/^Behind|over the line|No movement/.test(p.pace) ? 'var(--warn)' : 'var(--muted)') + '">' + esc(p.pace) + '</div>' : '') + '</button>';
+}
+function goalsCard(){
+  const list = goalsList(), active = list.filter(g => !g.done), done = list.filter(g => g.done).sort((a, b) => a.done < b.done ? 1 : -1);
+  const head = '<div class="card-head"><div><div class="h3">Goals</div><div class="tiny muted">' + (active.length ? active.length + ' on the go' + (done.length ? ', ' + done.length + ' reached' : '') : 'Pick a target; Bearing reads progress from your log') + '</div></div><button class="btn sm" data-act="goal-new">Add</button></div>';
+  const body = active.length ? '<div class="stack" style="gap:10px">' + active.map(g => goalRow(g, goalProgress(g))).join('') + '</div>' : '<div class="empty" style="padding:10px 0">A weight on a lift, a club, a body weight, workouts a week, a run, total miles, or drinks a week. Each one comes with a pace line once there is a trend to read.</div>';
+  const reached = done.length ? '<div class="datehead" style="margin:12px 0 6px">Reached</div><div class="stack" style="gap:8px">' + done.slice(0, 3).map(g => goalRow(g, goalProgress(g))).join('') + (done.length > 3 ? '<div class="tiny muted">and ' + (done.length - 3) + ' more</div>' : '') + '</div>' : '';
+  return '<div class="card">' + head + body + reached + '</div>';
+}
+function goalSheet(){
+  const d = sheet.draft, sel = (v, cur) => String(v) === String(cur) ? ' selected' : '', u = wUnit();
+  const opt = (list, cur) => list.map(x => '<option value="' + x[0] + '"' + sel(x[0], cur) + '>' + x[1] + '</option>').join('');
+  const nums = (from, to, cur, suffix) => Array.from({length: to - from + 1}, (_, k) => k + from).map(v => '<option value="' + v + '"' + sel(v, cur) + '>' + v + (suffix || '') + '</option>').join('');
+  let fields = '';
+  if (d.type === 'lift') {
+    const freq = liftFreq(), logged = Object.keys(freq).filter(id => ex(id).type === 'lift' && !ex(id).time).sort((a, b) => freq[b] - freq[a]);
+    const ids = logged.concat(MAJOR_LIFTS.filter(id => logged.indexOf(id) < 0 && !ex(id).time)); if (ids.indexOf(d.ex) < 0) ids.unshift(d.ex);
+    fields = '<label>Exercise<select class="sm" data-goal="ex">' + ids.map(id => '<option value="' + id + '"' + sel(id, d.ex) + '>' + esc(ex(id).name) + '</option>').join('') + '</select></label>' +
+      '<div class="stepper-wrap"><div class="lab"><span>Target, estimated single</span><span>' + u + '</span></div><div class="stepper"><button type="button" data-act="goal-step" data-d="-1" aria-label="Lower target">−</button><input inputmode="decimal" data-goal="target" value="' + dispW(d.target) + '" aria-label="Target weight"><button type="button" data-act="goal-step" data-d="1" aria-label="Raise target">+</button></div></div>' +
+      '<div class="tiny muted">Now: ' + (bestSingle([d.ex], null) ? dispW(Math.round(bestSingle([d.ex], null).e1)) + ' ' + u + ' best estimated single' : 'nothing logged yet') + '.</div>';
+  } else if (d.type === 'club') {
+    fields = '<label>Club<select class="sm" data-goal="target">' + CLUB_TIERS.map(t => '<option value="' + t + '"' + sel(t, d.target) + '>' + t.toLocaleString('en-US') + ' lb</option>').join('') + '</select></label><div class="tiny muted">Now: ' + fmtVol(clubStanding().total) + ' ' + u + '.</div>';
+  } else if (d.type === 'bw') {
+    fields = '<div class="stepper-wrap"><div class="lab"><span>Target body weight</span><span>' + u + '</span></div><div class="stepper"><button type="button" data-act="goal-step" data-d="-1" aria-label="Lower target">−</button><input inputmode="decimal" data-goal="target" value="' + dispW(d.target) + '" aria-label="Target body weight"><button type="button" data-act="goal-step" data-d="1" aria-label="Raise target">+</button></div></div>' +
+      '<div class="tiny muted">Starting from ' + dispW(d.start) + ' ' + u + ' (your body weight when the goal was made). Weigh in under You to move it.</div>';
+  } else if (d.type === 'freq') {
+    fields = '<label>Workouts a week<select class="sm" data-goal="n">' + nums(1, 7, d.n) + '</select></label><label>For<select class="sm" data-goal="weeks">' + opt([[4, '4 weeks'], [6, '6 weeks'], [8, '8 weeks'], [12, '12 weeks'], [16, '16 weeks'], [26, '26 weeks']], d.weeks) + '</select></label><div class="tiny muted">Counts weeks in a row, Monday to Sunday, starting this week.</div>';
+  } else if (d.type === 'run') {
+    fields = '<label>Distance<select class="sm" data-goal="mi">' + RUN_DISTANCES.map(x => '<option value="' + x[0] + '"' + sel(x[0], d.mi) + '>' + x[1] + ' (' + dispD(x[0]) + ' ' + dUnit() + ')</option>').join('') + '</select></label><div class="tiny muted">One run of at least that distance, logged as a run.</div>';
+  } else if (d.type === 'miles') {
+    fields = '<label>Total<select class="sm" data-goal="mi">' + MILE_TOTALS.map(m => '<option value="' + m + '"' + sel(m, d.mi) + '>' + dispD(m) + ' ' + dUnit() + '</option>').join('') + '</select></label><div class="tiny muted">All cardio distance from today on: runs, walks, rides, rows, anything with a distance.</div>';
+  } else if (d.type === 'drinks') {
+    fields = '<label>Drinks a week, at most<select class="sm" data-goal="max">' + nums(0, 21, d.max) + '</select></label><label>For<select class="sm" data-goal="weeks">' + opt([[2, '2 weeks'], [4, '4 weeks'], [6, '6 weeks'], [8, '8 weeks'], [12, '12 weeks'], [26, '26 weeks']], d.weeks) + '</select></label><div class="tiny muted">' + (drinksOn() ? 'Counts full weeks, Monday to Sunday, from next Monday.' : 'Turn on the drinks log under You so there is something to count.') + '</div>';
+  }
+  const byOpts = GOAL_BY.map(x => { const v = x[0] ? keyOf(addDays(new Date(), 7 * +x[0])) : ''; return '<option value="' + v + '"' + ((!x[0] && !d.by) || (x[0] && d.by === v) ? ' selected' : '') + '>' + x[1] + (v ? ' (' + fmtShort(v) + ')' : '') + '</option>'; }).join('');
+  const keepBy = d.by && !GOAL_BY.some(x => x[0] && keyOf(addDays(new Date(), 7 * +x[0])) === d.by) ? '<option value="' + d.by + '" selected>' + fmtShort(d.by) + '</option>' : '';
+  const p = sheet.id ? goalProgress(d) : null;
+  return '<div class="between"><div class="h2">' + (sheet.id ? 'Edit goal' : 'New goal') + '</div><button class="btn sm ghost" data-act="close">Cancel</button></div>' +
+    '<div class="opts goalopts" style="margin:12px 0 4px"><label>Goal<select class="sm" data-goal="type">' + opt(GOAL_TYPES, d.type) + '</select></label>' + fields +
+    (d.type === 'freq' || d.type === 'drinks' ? '' : '<label>By<select class="sm" data-goal="by">' + keepBy + byOpts + '</select></label>') + '</div>' +
+    (p ? '<div class="small" style="margin:8px 0 4px">' + esc(p.line) + (p.pace ? '<br><span class="muted">' + esc(p.pace) + '</span>' : '') + '</div>' : '') +
+    '<div class="row" style="gap:8px;margin-top:14px"><button class="btn primary grow" data-act="goal-save">' + (sheet.id ? 'Save' : 'Add goal') + '</button>' + (sheet.id ? '<button class="btn ghost" data-act="goal-remove">Remove</button>' : '') + '</div>';
+}
+function goalsReachedHTML(ids){
+  if (!ids || !ids.length) return '';
+  const got = ids.map(id => (state.goals || []).find(g => g.id === id)).filter(Boolean); if (!got.length) return '';
+  return '<div class="newbadge"><div class="eyebrow" style="color:var(--good)">' + (got.length === 1 ? 'Goal reached' : got.length + ' goals reached') + '</div><div class="stack" style="gap:6px;margin-top:6px">' + got.map(g => '<div class="prline"><span><b>✓</b> ' + esc(goalTitle(g)) + '</span>' + (g.by ? '<span class="num">by ' + fmtShort(g.by) + '</span>' : '') + '</div>').join('') + '</div></div>';
+}
+function toastGoals(fresh){ if (fresh && fresh.length) setTimeout(() => toast('Goal reached: ' + goalTitle(fresh[0])), 1900); }
+
+/* ---------- drinks on Today, and the setting ---------- */
+function drinksCard(tk){
+  if (!drinksOn()) return '';
+  const today = drinksTotal(tk), week = drinksWeek(tk), max = drinksWeekly(), logs = drinkLogs(tk);
+  const days = Array.from({length: 7}, (_, k) => keyOf(addDays(new Date(), k - 6)));
+  const bars = days.map(d => { const n = drinksTotal(d), h = n ? clamp(Math.round(100 * n / 4), 15, 100) : 0; return '<span class="wday' + (d === tk ? ' today' : '') + (n ? ' had' : ' dry') + '"><i style="--h:' + h + '%"></i><small>' + 'SMTWTFS'[dateOf(d).getDay()] + '</small></span>'; }).join('');
+  const dry = dryRun(7);
+  return '<div class="card flat" style="padding:12px 14px"><div class="between"><div class="eyebrow">Drinks</div><div class="tiny muted">' + (max ? 'week ' + fmtDrinks(week) + ' of ' + max : 'week ' + fmtDrinks(week)) + (logs.length ? ' · <button class="btn link small" data-act="drink-undo">Undo</button>' : '') + '</div></div>' +
+    '<div class="row" style="align-items:baseline;gap:6px;margin-top:4px"><span class="big num" style="font-size:32px">' + fmtDrinks(today) + '</span><span class="muted">today' + (max && week > max ? ' · over this week\'s ' + max : '') + '</span></div>' +
+    (max ? '<div class="lvlbar' + (week > max ? ' over' : '') + '" style="margin-top:8px"><i style="width:' + clamp(100 * week / max, 0, 100) + '%"></i></div>' : '') +
+    '<div class="tiny muted" style="margin-top:6px">' + (today ? 'Logged today: ' + logs.map(x => (DRINK_KINDS.find(k => k[0] === x.kind) || ['', 'Drink'])[1].toLowerCase() + (x.n !== 1 ? ' ×' + fmtDrinks(x.n) : '')).join(', ') + '.' : (dry.line.indexOf(' of ') >= 0 && !dry.done ? 'Dry days in a row: ' + dry.line.split(' of ')[0] + '.' : 'Nothing today.')) + '</div>' +
+    '<div class="row wrap" style="gap:6px;margin-top:10px">' + DRINK_KINDS.map(k => '<button class="btn sm" data-act="drink-add" data-k="' + k[0] + '" data-n="1">+ ' + k[1] + '</button>').join('') + '<button class="btn sm ghost" data-act="drink-add" data-k="other" data-n="0.5">+ Half</button></div>' +
+    '<div class="wdays">' + bars + '</div></div>';
+}
+function alcoholSettings(){
+  const a = state.settings.alcohol || {}, on = drinksOn(), max = drinksWeekly();
+  return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Drinks</div><div class="tiny muted">' + (on ? 'Quick log on Today, one tap per standard drink. From ' + fmtShort(a.since) + ' on, a day with nothing logged counts as dry.' : 'Off. Turn it on to count drinks per day and week on Today, with a weekly number you set.') + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="drinks-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div>' +
+    (on ? '<div class="row" style="margin-top:10px;gap:8px"><span class="small grow">Drinks a week, at most</span><select class="sm" data-set="drinksWeekly" style="width:120px">' + Array.from({length: 22}, (_, k) => '<option value="' + k + '"' + (k === max ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></div><div class="tiny muted" style="margin-top:6px">Your number, not a medical one. Common guidance for adults sits around 7 to 14 a week with no more than a couple on any day.</div>' : '');
+}
+
 /* ---------- the 1000 lb club card ---------- */
 function clubCard(){
   const c = clubStanding(), u = wUnit(), kgNote = isKg() ? ' (' + Math.round(1000 / LB_PER_KG) + ' kg)' : '';
@@ -3433,7 +3665,8 @@ const BADGE = {
   stack: '<rect x="5" y="17" width="18" height="5" rx="1.5"/><rect x="7" y="11" width="14" height="5" rx="1.5"/><rect x="9" y="5" width="10" height="5" rx="1.5"/>',
   wave: '<path d="M3 16c3 0 3-3 6-3s3 3 6 3 3-3 6-3 3 3 6 3M3 21c3 0 3-3 6-3s3 3 6 3 3-3 6-3 3 3 6 3"/>',
   shoe: '<path d="M4 18l3-8 4 2 3-3 5 5 6 2v3H4z"/><path d="M4 18h21"/>',
-  drop: '<path d="M14 3s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/>'
+  drop: '<path d="M14 3s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/>',
+  leaf: '<path d="M5 23C5 12 12 5 23 5c0 11-7 18-18 18z"/><path d="M5 23L17 11"/>'
 };
 function badgeSVG(icon, earned){ return '<svg class="badge-ic' + (earned ? '' : ' locked') + '" viewBox="0 0 28 28" width="34" height="34" aria-hidden="true"><circle cx="14" cy="14" r="13" class="bg"/>' + (BADGE[icon] || BADGE.flame) + '</svg>'; }
 function badgeHTML(a, big){
@@ -3696,9 +3929,11 @@ function renderModal(){
   if (sheet.type === 'summary') {
     const w = state.workouts.find(x => x.id === sheet.id); if (!w) { sheet = null; modalEl.innerHTML = ''; return; }
     inner = '<div class="eyebrow brandrow"><span class="brand">' + BRAND.symbol + '</span>Workout complete</div><div class="h2" style="margin:4px 0 12px">' + esc(w.name) + '</div><div class="sumgrid">' + sumTiles(w) + '</div>' +
-      (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + newBadgesHTML(w.ach) +
+      (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + newBadgesHTML(w.ach) + goalsReachedHTML(w.goalsDone) +
       '<div style="margin-top:12px">' + coachSummaryHTML(w.coach) + '</div>' +
       '<button class="btn primary" style="margin-top:14px" data-act="summary-done">Done</button>' + updateRoutineBlock(w) + '<div class="row" style="margin-top:10px;gap:14px;justify-content:center;flex-wrap:wrap"><button class="btn link small" data-act="share" data-id="' + w.id + '">Share</button><button class="btn link small" data-act="summary" data-id="' + w.id + '">Full summary</button><button class="btn link small" data-act="reopen" data-id="' + w.id + '">Reopen</button><button class="btn link small" data-act="save-routine" data-id="' + w.id + '">' + (w.routine ? 'Save as a new routine' : 'Save as routine') + '</button></div>';
+  } else if (sheet.type === 'goal') {
+    inner = goalSheet();
   } else if (sheet.type === 'achv') {
     inner = achievementsSheet();
   } else if (sheet.type === 'target') {
@@ -4136,6 +4371,7 @@ function finish(){
   for (const en of w.entries) { if (ex(en.ex).type !== 'lift' || ex(en.ex).time) continue; const top = topSet(working(en.sets)); if (!top) continue; const b = bestE1rm(en.ex); if (b > 0 && top.v > b + 0.01) w.prs.push({ex: en.ex, w: top.w, r: top.r, e1rm: top.v}); }
   state.workouts.push(w); state.active = null; state.timer = null; keepAwake(false);
   try { w.ach = achievements().fresh; } catch (e) { w.ach = []; }
+  try { w.goalsDone = goalsCheck().map(g => g.id); } catch (e) { w.goalsDone = []; }
   state.ui.view = 'today'; sheet = {type: 'summary', id: w.id}; render(); renderModal(); window.scrollTo(0, 0);
 }
 function backupText(){ const s = Object.assign({}, state, {active: null, timer: null}); delete s.ui; delete s.sync; return JSON.stringify(s); }
@@ -4321,6 +4557,14 @@ app.addEventListener('click', e => {
     case 'ex-menu': sheet = {type: 'exmenu', i: i}; renderModal(); break;
     case 'target-open': { const a = state.active, en = a && a.entries[i]; if (!en) break; const r = a.routine ? routine(a.routine) : null, it = r ? r.items.find(x => x.ex === en.ex) : null; sheet = {type: 'target', i: i, toRoutine: false, orig: it ? Object.assign({}, it) : null}; renderModal(); break; }
     case 'achv-open': sheet = {type: 'achv'}; renderModal(); break;
+    case 'goal-new': sheet = {type: 'goal', id: null, draft: newGoal('lift')}; renderModal(); break;
+    case 'goal-edit': { const g = (state.goals || []).find(x => x.id === t.dataset.id); if (!g) break; sheet = {type: 'goal', id: g.id, draft: JSON.parse(JSON.stringify(g))}; renderModal(); break; }
+    case 'goal-step': { const d = sheet && sheet.draft; if (!d) break; const step = d.type === 'bw' ? (isKg() ? 0.5 * LB_PER_KG : 1) : (isKg() ? 2.5 * LB_PER_KG : 5); d.target = Math.max(0, Math.round((d.target + step * +t.dataset.d) * 100) / 100); const inp = $('input[data-goal="target"]'); if (inp) inp.value = dispW(d.target); break; }
+    case 'goal-save': { const d = sheet && sheet.draft; if (!d) break; const inp = $('input[data-goal="target"]'); if (inp && !isNaN(parseFloat(inp.value))) d.target = Math.max(0, toLb(parseFloat(inp.value))); if (!state.goals) state.goals = []; d.updated = Date.now(); const i = state.goals.findIndex(x => x.id === d.id); if (i >= 0) state.goals[i] = d; else state.goals.push(d); const p = goalProgress(d); if (p.done && !d.done) d.done = todayKey(); const msg = p.done ? 'Already there: ' + goalTitle(d) : (i >= 0 ? 'Goal saved' : 'Goal added: ' + goalTitle(d)); closeSheet(); save(); render(); toast(msg); break; }
+    case 'goal-remove': { const g = sheet && (state.goals || []).find(x => x.id === sheet.id); if (g) { g.removed = true; g.updated = Date.now(); } closeSheet(); save(); render(); toast('Goal removed'); break; }
+    case 'drinks-toggle': { const a = state.settings.alcohol; a.on = !a.on; if (a.on && !a.since) a.since = todayKey(); save(); render(); break; }
+    case 'drink-add': { const n = +t.dataset.n || 1; drinkAdd(todayKey(), n, t.dataset.k); render(); const wk = drinksWeek(todayKey()), max = drinksWeekly(); toast(max ? fmtDrinks(wk) + ' of ' + max + ' this week' : fmtDrinks(drinksTotal(todayKey())) + ' today'); break; }
+    case 'drink-undo': { const l = state.drinks && state.drinks[todayKey()]; if (l && l.length) { l.pop(); save(); render(); } break; }
     case 'move': { const a = state.active, j = i + (+t.dataset.d); if (j < 0 || j >= a.entries.length) break; const tmp = a.entries[i]; a.entries[i] = a.entries[j]; a.entries[j] = tmp; a.idx = j; closeSheet(); render(); break; }
     case 'note-edit': sheet = {type: 'note', ex: state.active.entries[i].ex}; renderModal(); setTimeout(() => { const ta = $('#note-text'); if (ta) ta.focus(); }, 50); break;
     case 'note-save': { const ta = $('#note-text'); const v = ta ? ta.value.trim() : ''; if (v) state.exNotes[t.dataset.ex] = v; else delete state.exNotes[t.dataset.ex]; closeSheet(); render(); break; }
@@ -4337,7 +4581,7 @@ app.addEventListener('click', e => {
     case 'reopen': reopenWorkout(t.dataset.id); break;
     case 'metric': state.settings.metrics[t.dataset.k] = !state.settings.metrics[t.dataset.k]; render(); break;
     case 'score-toggle': state.settings.score = !scoreOn(); save(); render(); toast(scoreOn() ? 'Athlete score is on' : (liftOn() ? 'Score off. Strength standards lead now.' : 'Score off')); break;
-    case 'bw-log': { const p = state.profile; if (!p.bw) { toast('Set your body weight first'); break; } const bfEl = $('input[data-bf]'); const bf = bfEl && parseFloat(bfEl.value) ? Math.round(parseFloat(bfEl.value) * 10) / 10 : undefined; const tk = todayKey(); const ex0 = state.bodyweights.find(x => x.date === tk); const entry = {date: tk, lb: Math.round(p.bw * 10) / 10, t: Date.now()}; if (bf) entry.bf = bf; if (ex0) Object.assign(ex0, entry); else state.bodyweights.push(entry); toast('Logged ' + dispW(p.bw) + ' ' + wUnit()); render(); break; }
+    case 'bw-log': { const p = state.profile; if (!p.bw) { toast('Set your body weight first'); break; } const bfEl = $('input[data-bf]'); const bf = bfEl && parseFloat(bfEl.value) ? Math.round(parseFloat(bfEl.value) * 10) / 10 : undefined; const tk = todayKey(); const ex0 = state.bodyweights.find(x => x.date === tk); const entry = {date: tk, lb: Math.round(p.bw * 10) / 10, t: Date.now()}; if (bf) entry.bf = bf; if (ex0) Object.assign(ex0, entry); else state.bodyweights.push(entry); toast('Logged ' + dispW(p.bw) + ' ' + wUnit()); render(); try { toastGoals(goalsCheck()); } catch (e) {} break; }
     case 'bw-undo': { const list = state.bodyweights.slice().sort((a, b) => a.date < b.date ? -1 : 1); const last = list[list.length - 1]; if (last) state.bodyweights = state.bodyweights.filter(x => x !== last); render(); break; }
     case 'bf-step': { const el = $('input[data-bf]'); if (el) { const v = (parseFloat(el.value) || 15) + (+t.dataset.d) * 0.5; el.value = String(Math.round(clamp(v, 3, 60) * 10) / 10); } break; }
     case 'custom-edit': sheet = {type: 'custom', ex: t.dataset.ex}; renderModal(); break;
@@ -4477,6 +4721,16 @@ app.addEventListener('change', e => {
   if (el.dataset.cycleAdd !== undefined) { if (el.value) { state.cycle.seq.push(el.value === 'rest' ? [] : [el.value]); if (!state.cycle.start) state.cycle.start = todayKey(); save(); render(); } return; }
   if (el.dataset.cycleToday !== undefined) { const k = +el.value; state.cycle.start = keyOf(addDays(new Date(), -k)); save(); render(); toast('Today is day ' + (k + 1)); return; }
   if (el.dataset.planAdd !== undefined) { const d = el.dataset.planAdd; if (el.value) { const list = state.plan[d] || (state.plan[d] = []); if (list.indexOf(el.value) < 0) list.push(el.value); } render(); return; }
+  if (el.dataset.goal !== undefined && sheet && sheet.type === 'goal') {
+    const d = sheet.draft, k = el.dataset.goal;
+    if (k === 'type') { const nd = newGoal(el.value); nd.id = d.id; nd.created = d.created; sheet.draft = nd; }
+    else if (k === 'ex') d.ex = el.value;
+    else if (k === 'target') { if (d.type === 'club') d.target = +el.value; else { const v = parseFloat(el.value); if (!isNaN(v)) d.target = Math.max(0, toLb(v)); return; } }
+    else if (k === 'n' || k === 'weeks' || k === 'max') d[k] = +el.value;
+    else if (k === 'mi') d.mi = +el.value;
+    else if (k === 'by') d.by = el.value;
+    renderModal(); return;
+  }
   if (el.dataset.tgt) {
     const i = +el.dataset.i, en = state.active && state.active.entries[i]; if (!en) return;
     const t = en.target, k = el.dataset.tgt;
@@ -4496,6 +4750,7 @@ app.addEventListener('change', e => {
     if (k === 'unit') state.settings.unit = el.value;
     else if (k === 'rest') state.settings.rest = +el.value;
     else if (k === 'alert') { state.settings.sound = el.value === 'both' || el.value === 'sound'; state.settings.vibrate = el.value === 'both' || el.value === 'vibrate'; syncRestAlert(); }
+    else if (k === 'drinksWeekly') state.settings.alcohol.weekly = +el.value;
     else if (k === 'tone') { state.settings.tone = TONES.some(t => t.id === el.value) ? el.value : 'chime'; unlockAudio(); beep(); syncRestAlert(); }
     else if (k === 'bwReminderDays') state.settings.bwReminderDays = +el.value;
     else if (k === 'wuRest') state.settings.wuRest = +el.value;
@@ -4758,6 +5013,8 @@ function mergeStates(local, remote){
   out.recovery = out.recovery || []; union(out.recovery, local.recovery, r => r.id);
   out.bodyweights = out.bodyweights || []; union(out.bodyweights, local.bodyweights, x => x.date + ':' + (x.t || 0)); out.bodyweights.sort((a, b) => a.date < b.date ? -1 : 1);
   out.water = out.water || {}; for (const d in (local.water || {})) { out.water[d] = out.water[d] || []; union(out.water[d], local.water[d], x => String(x.t)); }
+  out.drinks = out.drinks || {}; for (const d in (local.drinks || {})) { out.drinks[d] = out.drinks[d] || []; union(out.drinks[d], local.drinks[d], x => String(x.t)); }
+  out.goals = out.goals || []; for (const g of (local.goals || [])) { const i = out.goals.findIndex(x => x.id === g.id); if (i < 0) out.goals.push(g); else if ((g.updated || 0) > (out.goals[i].updated || 0)) out.goals[i] = g; }
   if (local.since && (!out.since || local.since < out.since)) out.since = local.since;
   out.ach = Object.assign({earned: {}}, out.ach || {}); const le = (local.ach || {}).earned || {}; for (const id in le) if (!out.ach.earned[id] || le[id] < out.ach.earned[id]) out.ach.earned[id] = le[id]; if (!out.ach.init && local.ach && local.ach.init) out.ach.init = local.ach.init;
   return out;

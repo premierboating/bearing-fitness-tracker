@@ -246,6 +246,14 @@
   input[type=checkbox]{accent-color:var(--accent); width:18px; height:18px}
   .newbadge{margin-top:12px; padding:12px 14px; border-radius:var(--radius-sm); background:var(--good-soft); border:1px solid rgba(143,162,113,.45)}
 
+  /* goals and drinks */
+  .goalrow{display:block; width:100%; text-align:left; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; color:var(--text); font:inherit; cursor:pointer}
+  .goalrow .nm{font-weight:700; font-size:15px} .goalrow .pbar{margin:8px 0 6px}
+  .pbar.done i{background:var(--good)}
+  .lvlbar.over i{background:var(--warn)}
+  .wday.had i::after{background:var(--warn); opacity:.85} .wday.dry.today i{outline:1px solid var(--accent)}
+  .goalopts label{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); margin-bottom:10px} .goalopts select{width:100%; color:var(--text)} .goalopts .stepper-wrap{margin-bottom:10px}
+
   /* Chart */
   .chart{width:100%; height:auto; display:block; font-family:var(--body)}
   .chart text{fill:var(--muted); font-size:11px}
