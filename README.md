@@ -58,7 +58,7 @@ Both are computed from the log, never stored as facts, so they agree on every ph
 
 ## Goals and the drinks log
 
-Goals live on Progress (`state.goals`, merged by id with the newest edit winning): a weight on a lift, a club tier, a body weight, workouts a week for a stretch, one run of a distance, total cardio distance, or drinks a week under a number. `goalProgress()` reads the value from the log and writes a pace line from the recent trend (`slopePerWeek` over the last 8 weeks of best singles or weigh-ins, or the average rate since the goal was set); goals reached during a workout show on the finish sheet, body-weight goals toast when a weigh-in lands them. The drinks log (`state.drinks`, same shape as water) is off until turned on under You; from that day a day with nothing logged counts as dry, which feeds the Dry week and Dry month badges, the two tiles, and the drinks goal.
+Goals live on Progress (`state.goals`, merged by id with the newest edit winning): a weight on a lift, a club tier, a body weight, workouts a week for a stretch, one run of a distance, total cardio distance, or drinks a week under a number. `goalProgress()` reads the value from the log and writes a pace line from the recent trend (`slopePerWeek` over the last 8 weeks of best singles or weigh-ins, or the average rate since the goal was set); goals reached during a workout show on the finish sheet, body-weight goals toast when a weigh-in lands them. The drinks log (`state.drinks`, same shape as water) is off until turned on under You; from that day a day with nothing logged counts as dry, which feeds the Dry week and Dry month badges, the two tiles, and the drinks goal. In the phone app an optional evening reminder (one repeating local notification, id 8) asks whether there is anything to log; tapping it lands on the drinks card.
 
 ## Sets and reps mid-workout
 
@@ -86,4 +86,5 @@ node shot86.js                             # the Live Activity bridge and the pa
 node shot87.js                             # What you track: confirm before turning a half off, notice in the exercise list, tiles restored
 node shot88.js                             # sets and reps mid-workout, achievements at finish, the club card
 node shot89.js                             # goals of every type with pace lines, the drinks log, merge rules
+node shot90.js                             # the evening drinks reminder (phone app)
 ```

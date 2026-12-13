@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.6', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.7', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -975,7 +975,7 @@ function routine(id){ return state.routines.find(r => r.id === id) || null; }
 function fresh(withSample){
   const s = {
     v: 1, sample: !!withSample,
-    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null}, lightUntil: null, setupDone: !!withSample},
+    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, lightUntil: null, setupDone: !!withSample},
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
@@ -1010,7 +1010,7 @@ function normalizeState(s){
     if (!s.since) s.since = earliestDate(s.workouts);
     s.deleted = Object.assign({w: {}, r: {}}, s.deleted || {}); s.sync = Object.assign({rev: 0}, s.sync || {});
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
-    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null}, s.settings.alcohol || {});
+    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, s.settings.alcohol || {});
     return s;
   } catch (e) { return null; }
 }
@@ -1987,6 +1987,7 @@ function drinksBetween(from, to){ let n = 0; for (const d in (state.drinks || {}
 function drinksWeek(date){ const ws = weekStart(date); return drinksBetween(ws, weekKeys(ws)[6]); }
 const drinksWeekly = () => { const a = state.settings.alcohol || {}; return a.weekly === undefined ? 7 : a.weekly; };
 const fmtDrinks = n => (Math.round(n * 2) / 2).toString();
+const fmtClock = m => { const h = Math.floor(m / 60), mm = m % 60; return (h % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + ' ' + (h >= 12 ? 'PM' : 'AM'); };
 /* Dry days in a row, counting from the day tracking started; today counts while it is still dry. */
 function dryRun(n){
   const a = state.settings.alcohol || {}; if (!a.since) return {done: false, prog: 0, line: 'turn on the drinks tracker under You', date: null};

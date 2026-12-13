@@ -533,7 +533,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.6', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.7', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -1502,7 +1502,7 @@ function routine(id){ return state.routines.find(r => r.id === id) || null; }
 function fresh(withSample){
   const s = {
     v: 1, sample: !!withSample,
-    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null}, lightUntil: null, setupDone: !!withSample},
+    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, lightUntil: null, setupDone: !!withSample},
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
@@ -1537,7 +1537,7 @@ function normalizeState(s){
     if (!s.since) s.since = earliestDate(s.workouts);
     s.deleted = Object.assign({w: {}, r: {}}, s.deleted || {}); s.sync = Object.assign({rev: 0}, s.sync || {});
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
-    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null}, s.settings.alcohol || {});
+    s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, s.settings.alcohol || {});
     return s;
   } catch (e) { return null; }
 }
@@ -2514,6 +2514,7 @@ function drinksBetween(from, to){ let n = 0; for (const d in (state.drinks || {}
 function drinksWeek(date){ const ws = weekStart(date); return drinksBetween(ws, weekKeys(ws)[6]); }
 const drinksWeekly = () => { const a = state.settings.alcohol || {}; return a.weekly === undefined ? 7 : a.weekly; };
 const fmtDrinks = n => (Math.round(n * 2) / 2).toString();
+const fmtClock = m => { const h = Math.floor(m / 60), mm = m % 60; return (h % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + ' ' + (h >= 12 ? 'PM' : 'AM'); };
 /* Dry days in a row, counting from the day tracking started; today counts while it is still dry. */
 function dryRun(n){
   const a = state.settings.alcohol || {}; if (!a.since) return {done: false, prog: 0, line: 'turn on the drinks tracker under You', date: null};
@@ -3631,9 +3632,16 @@ function drinksCard(tk){
 function alcoholSettings(){
   const a = state.settings.alcohol || {}, on = drinksOn(), max = drinksWeekly();
   return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Drinks</div><div class="tiny muted">' + (on ? 'Quick log on Today, one tap per standard drink. From ' + fmtShort(a.since) + ' on, a day with nothing logged counts as dry.' : 'Off. Turn it on to count drinks per day and week on Today, with a weekly number you set.') + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="drinks-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div>' +
-    (on ? '<div class="row" style="margin-top:10px;gap:8px"><span class="small grow">Drinks a week, at most</span><select class="sm" data-set="drinksWeekly" style="width:120px">' + Array.from({length: 22}, (_, k) => '<option value="' + k + '"' + (k === max ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></div><div class="tiny muted" style="margin-top:6px">Your number, not a medical one. Common guidance for adults sits around 7 to 14 a week with no more than a couple on any day.</div>' : '');
+    (on ? '<div class="row" style="margin-top:10px;gap:8px"><span class="small grow">Drinks a week, at most</span><select class="sm" data-set="drinksWeekly" style="width:120px">' + Array.from({length: 22}, (_, k) => '<option value="' + k + '"' + (k === max ? ' selected' : '') + '>' + k + '</option>').join('') + '</select></div><div class="tiny muted" style="margin-top:6px">Your number, not a medical one. Common guidance for adults sits around 7 to 14 a week with no more than a couple on any day.</div>' + drinkReminderRow(a) : '');
 }
 
+/* A daily nudge to log, phone app only: the website has no way to ring at a set time. */
+function drinkReminderRow(a){
+  if (!Plug('LocalNotifications')) return '<div class="tiny muted" style="margin-top:8px">The phone app can remind you to log at a set time each evening.</div>';
+  const times = []; for (let m = 16 * 60; m <= 23 * 60 + 30; m += 30) times.push(m);
+  return '<div class="row" style="margin-top:10px;gap:8px"><span class="small grow">Evening reminder to log</span><button class="chip' + (a.remind ? ' on' : '') + '" data-act="drinks-remind" aria-pressed="' + (a.remind ? 'true' : 'false') + '">' + (a.remind ? 'On ✓' : 'Off') + '</button></div>' +
+    (a.remind ? '<div class="row" style="margin-top:8px;gap:8px"><span class="small grow">At</span><select class="sm" data-set="drinksRemindAt" style="width:140px">' + times.map(m => '<option value="' + m + '"' + (m === (a.remindAt || 1200) ? ' selected' : '') + '>' + fmtClock(m) + '</option>').join('') + '</select></div><div class="tiny muted" style="margin-top:6px">One notification a day: "Anything to log?" Tap it to land on the drinks card; ignore it and the day counts as dry.</div>' : '');
+}
 /* ---------- the 1000 lb club card ---------- */
 function clubCard(){
   const c = clubStanding(), u = wUnit(), kgNote = isKg() ? ' (' + Math.round(1000 / LB_PER_KG) + ' kg)' : '';
@@ -4435,9 +4443,25 @@ function syncLive(){
   const key = JSON.stringify(msg); if (key === liveKey) return; liveKey = key;
   B.liveActivity(msg).catch(() => {});
 }
+let drinkRemindKey = '';
+async function notifPermission(LN){ const p = await LN.checkPermissions(); if (p.display === 'granted') return true; const r = await LN.requestPermissions(); return r.display === 'granted'; }
+function syncDrinkReminder(){
+  const LN = Plug('LocalNotifications'); if (!LN) return;
+  const a = state.settings.alcohol || {}, want = drinksOn() && a.remind ? (a.remindAt || 1200) : -1, key = String(want);
+  if (key === drinkRemindKey) return; drinkRemindKey = key;
+  (async () => {
+    try {
+      await LN.cancel({notifications: [{id: 8}]});
+      if (want < 0) return;
+      if (!(await notifPermission(LN))) return;
+      await LN.schedule({notifications: [{id: 8, title: 'Drinks', body: 'Anything to log today? Tap to add a drink, or leave it and the day counts as dry.', schedule: {on: {hour: Math.floor(want / 60), minute: want % 60}, repeats: true, allowWhileIdle: true}}]});
+    } catch (e) {}
+  })();
+}
 function nativeBoot(){
   if (!NATIVE) return;
-  syncLive();
+  syncLive(); syncDrinkReminder();
+  try { const LN = Plug('LocalNotifications'); if (LN && LN.addListener) LN.addListener('localNotificationActionPerformed', ev => { const n = ev && ev.notification; if (n && n.id === 8) { sheet = null; state.ui.view = 'today'; render(); setTimeout(() => { const el = $('[data-act="drink-add"]'); if (el) el.scrollIntoView({block: 'center'}); }, 150); } }); } catch (e) {}
   try { const SB = Plug('StatusBar'); if (SB) { SB.setStyle({style: 'DARK'}).catch(() => {}); if (SB.setBackgroundColor) SB.setBackgroundColor({color: '#11130F'}).catch(() => {}); } } catch (e) {}
   try { const SS = Plug('SplashScreen'); if (SS) setTimeout(() => SS.hide().catch(() => {}), 150); } catch (e) {}
   try { const A = Plug('App'); if (A && A.addListener) A.addListener('backButton', () => { if (sheet) { closeSheet(); return; } if (state.ui.view === 'workout') { state.ui.view = 'today'; render(); return; } if (state.ui.view !== 'today') { state.ui.view = 'today'; render(); return; } if (A.minimizeApp) A.minimizeApp(); }); } catch (e) {}
@@ -4562,7 +4586,8 @@ app.addEventListener('click', e => {
     case 'goal-step': { const d = sheet && sheet.draft; if (!d) break; const step = d.type === 'bw' ? (isKg() ? 0.5 * LB_PER_KG : 1) : (isKg() ? 2.5 * LB_PER_KG : 5); d.target = Math.max(0, Math.round((d.target + step * +t.dataset.d) * 100) / 100); const inp = $('input[data-goal="target"]'); if (inp) inp.value = dispW(d.target); break; }
     case 'goal-save': { const d = sheet && sheet.draft; if (!d) break; const inp = $('input[data-goal="target"]'); if (inp && !isNaN(parseFloat(inp.value))) d.target = Math.max(0, toLb(parseFloat(inp.value))); if (!state.goals) state.goals = []; d.updated = Date.now(); const i = state.goals.findIndex(x => x.id === d.id); if (i >= 0) state.goals[i] = d; else state.goals.push(d); const p = goalProgress(d); if (p.done && !d.done) d.done = todayKey(); const msg = p.done ? 'Already there: ' + goalTitle(d) : (i >= 0 ? 'Goal saved' : 'Goal added: ' + goalTitle(d)); closeSheet(); save(); render(); toast(msg); break; }
     case 'goal-remove': { const g = sheet && (state.goals || []).find(x => x.id === sheet.id); if (g) { g.removed = true; g.updated = Date.now(); } closeSheet(); save(); render(); toast('Goal removed'); break; }
-    case 'drinks-toggle': { const a = state.settings.alcohol; a.on = !a.on; if (a.on && !a.since) a.since = todayKey(); save(); render(); break; }
+    case 'drinks-toggle': { const a = state.settings.alcohol; a.on = !a.on; if (a.on && !a.since) a.since = todayKey(); save(); syncDrinkReminder(); render(); break; }
+    case 'drinks-remind': { const a = state.settings.alcohol; a.remind = !a.remind; save(); syncDrinkReminder(); render(); break; }
     case 'drink-add': { const n = +t.dataset.n || 1; drinkAdd(todayKey(), n, t.dataset.k); render(); const wk = drinksWeek(todayKey()), max = drinksWeekly(); toast(max ? fmtDrinks(wk) + ' of ' + max + ' this week' : fmtDrinks(drinksTotal(todayKey())) + ' today'); break; }
     case 'drink-undo': { const l = state.drinks && state.drinks[todayKey()]; if (l && l.length) { l.pop(); save(); render(); } break; }
     case 'move': { const a = state.active, j = i + (+t.dataset.d); if (j < 0 || j >= a.entries.length) break; const tmp = a.entries[i]; a.entries[i] = a.entries[j]; a.entries[j] = tmp; a.idx = j; closeSheet(); render(); break; }
@@ -4751,6 +4776,7 @@ app.addEventListener('change', e => {
     else if (k === 'rest') state.settings.rest = +el.value;
     else if (k === 'alert') { state.settings.sound = el.value === 'both' || el.value === 'sound'; state.settings.vibrate = el.value === 'both' || el.value === 'vibrate'; syncRestAlert(); }
     else if (k === 'drinksWeekly') state.settings.alcohol.weekly = +el.value;
+    else if (k === 'drinksRemindAt') { state.settings.alcohol.remindAt = +el.value; syncDrinkReminder(); }
     else if (k === 'tone') { state.settings.tone = TONES.some(t => t.id === el.value) ? el.value : 'chime'; unlockAudio(); beep(); syncRestAlert(); }
     else if (k === 'bwReminderDays') state.settings.bwReminderDays = +el.value;
     else if (k === 'wuRest') state.settings.wuRest = +el.value;
