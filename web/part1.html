@@ -255,6 +255,12 @@
   .goalopts label{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); margin-bottom:10px} .goalopts select{width:100%; color:var(--text)} .goalopts .stepper-wrap{margin-bottom:10px}
 
   /* food */
+  .improw{padding:8px 0; border-top:1px solid var(--border)} .improw:first-of-type{border-top:0}
+  .improw.needs select{border-color:var(--warn)}
+  .improw .opts{display:grid; grid-template-columns:repeat(3,1fr); gap:6px} .improw .opts label{display:flex; flex-direction:column; gap:3px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  .impday{padding:12px 14px; margin-bottom:8px}
+  .notice{background:var(--brand-tint); border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.4; margin-bottom:10px} .notice.bad{background:var(--bad-soft)}
+  .spinner{width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:impspin .8s linear infinite} @keyframes impspin{to{transform:rotate(360deg)}}
   .mbars{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px}
   .meals{margin-top:10px} .mealhead{margin-top:10px; padding-top:8px; border-top:1px solid var(--border)} .meals .mealhead:first-child{border-top:none; padding-top:0; margin-top:6px}
   .foodrow{display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; padding:6px 0; color:var(--text); font:inherit; font-size:15px; cursor:pointer}

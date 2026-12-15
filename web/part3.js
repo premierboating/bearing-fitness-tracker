@@ -803,7 +803,7 @@ function renderPlan(){
     '<div class="card"><div class="card-head"><div><div class="h3">' + (order ? 'Repeating order' : 'Weekly plan') + '</div><div class="tiny muted">' + (order && c.seq.length ? c.seq.filter(s => s.some(id => routine(id))).length + ' training in every ' + c.seq.length + ' days, about ' + plannedPerWeek() + ' a week' : plannedPerWeek() + ' training day' + (plannedPerWeek() === 1 ? '' : 's') + ' on the plan') + '</div></div></div>' + modeChips +
       '<div class="row" style="margin-bottom:12px"><span class="grow" style="font-weight:600">Goal</span><select class="sm" data-set="goalDays" style="width:176px" aria-label="Workout days a week goal"><option value="0"' + (goalDays() ? '' : ' selected') + '>Follow the plan</option>' + [1, 2, 3, 4, 5, 6, 7].map(n => '<option value="' + n + '"' + (goalDays() === n ? ' selected' : '') + '>' + n + ' day' + (n === 1 ? '' : 's') + ' a week</option>').join('') + '</select></div><div class="stack" style="gap:8px">' +
       (order ? orderBody : [1, 2, 3, 4, 5, 6, 0].map(d => { const rs = dayPlan(d), rest = state.routines.filter(r => rs.indexOf(r) < 0); return '<div class="row" style="align-items:flex-start"><span style="width:92px;font-weight:600;padding-top:8px">' + DAYS_LONG[d] + '</span><div class="grow row wrap" style="gap:6px">' + rs.map(r => '<span class="chip on" style="gap:8px">' + esc(r.name) + '<button class="x" data-act="plan-remove" data-d="' + d + '" data-rid="' + r.id + '" aria-label="Remove ' + esc(r.name) + '" style="margin:-4px -8px -4px 0">×</button></span>').join('') + (rest.length ? '<select class="sm" data-plan-add="' + d + '" aria-label="Add a routine on ' + DAYS_LONG[d] + '" style="width:' + (rs.length ? 96 : 160) + 'px"><option value="">' + (rs.length ? '+ Add' : 'Rest') + '</option>' + rest.map(r => '<option value="' + r.id + '">' + esc(r.name) + '</option>').join('') + '</select>' : (rs.length ? '' : '<span class="small muted" style="padding-top:8px">Rest</span>')) + '</div></div>'; }).join('')) + '</div><div class="tiny muted" style="margin-top:10px">A day can hold more than one routine, for example lifting in the morning and a run at night.</div></div>' +
-    '<div class="card"><div class="card-head"><div class="h3">Routines</div><button class="btn sm" data-act="new-routine">+ New</button></div><div class="stack" style="gap:8px">' +
+    '<div class="card"><div class="card-head"><div class="h3">Routines</div><div class="row" style="gap:6px"><button class="btn sm ghost" data-act="import-open">Import</button><button class="btn sm" data-act="new-routine">+ New</button></div></div><div class="stack" style="gap:8px">' +
       state.routines.map(r => '<button class="exrow" data-act="edit-routine" data-rid="' + r.id + '"><div class="grow"><div class="name">' + esc(r.name) + '</div><div class="meta ellip">' + (r.items.map(it => esc(ex(it.ex).name)).join(', ') || 'No exercises yet') + '</div></div><span class="muted">›</span></button>').join('') +
       (state.routines.length ? '<div class="row" style="margin-top:4px"><select class="sm" id="tpl" aria-label="Copy a routine"><option value="">Copy one of yours as a template…</option>' + state.routines.map(r => '<option value="' + r.id + '">' + esc(r.name) + '</option>').join('') + '</select><button class="btn sm" data-act="add-template">Copy</button></div>' : '<div class="tiny muted" style="margin-top:6px">Build a routine once and you can copy it as the starting point for the next one.</div>') + '</div></div>' +
     '</div>';
@@ -1360,6 +1360,151 @@ function routineRow(r, it, idx){
   const secs = [10, 15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180].map(v => '<option value="' + v + '"' + (v === it.reps ? ' selected' : '') + '>' + v + ' s</option>').join('');
   return '<div class="rrow"' + sortable + '>' + head + '<div class="opts"><label>Sets<select class="sm" data-ritem="sets" data-rid="' + r.id + '" data-idx="' + idx + '">' + nums(8, it.sets) + '</select></label><label>' + (e.time ? 'Seconds' : 'Reps') + '<select class="sm" data-ritem="reps" data-rid="' + r.id + '" data-idx="' + idx + '">' + (e.time ? secs : nums(30, it.fail ? 0 : it.reps) + '<option value="fail"' + (it.fail ? ' selected' : '') + '>Until failure</option>') + '</select></label>' + (e.time || it.fail ? '' : '<label>Up to<select class="sm" data-ritem="hi" data-rid="' + r.id + '" data-idx="' + idx + '">' + nums(30, it.hi || it.reps) + '<option value="99"' + (it.hi === 99 ? ' selected' : '') + '>AMRAP</option></select></label>') + '<label>Rest<select class="sm" data-exrest="' + e.id + '">' + restOptionsHTML(e.id) + '</select></label></div></div>';
 }
+/* ---------- Import a program ----------
+   Plan > Routines > Import. A PDF, a photo or screenshot, or pasted text goes to the import service (a function on the
+   account service that reads it with a language model and sends back days and exercises). Nothing is saved until the
+   review sheet is confirmed: every exercise is a dropdown of library matches, sets and reps are editable, and the
+   schedule can land on weekdays, a repeating order, or nowhere. */
+let imp = null;
+function impOpen(){ imp = {step: 'pick', src: null, error: '', text: '', mode: 'week', keep: true, busy: null}; sheet = {type: 'import'}; renderModal(); }
+function impPickSheet(){
+  const ready = syncReady(), on = signedIn(), src = imp.src;
+  return '<div class="between"><div class="h2">Import a program</div><button class="btn sm ghost" data-act="close">Close</button></div>' +
+    '<p class="small muted" style="margin:6px 0 12px">A PDF, a photo or screenshot, or the text of a program. It is read once to pull out the days, exercises, sets and reps, then you check every match before anything is saved. The file is not kept.</p>' +
+    (!ready ? '<div class="notice">Imports need the account service, which this build does not have.</div>' : !on ? '<div class="notice">Sign in under You first. Imports run through your account, ten a day.</div>' : '') +
+    '<input type="file" id="impfile" accept="application/pdf,image/*" style="display:none">' +
+    '<button class="btn secondary" style="width:100%" data-act="import-file">' + (src && src.kind !== 'text' ? 'Change file' : 'Choose a PDF or photo') + '</button>' +
+    (src && src.kind !== 'text' ? '<div class="small" style="margin-top:8px">' + esc(src.name) + ' <span class="muted">· ' + (src.kind === 'pdf' ? 'PDF' : 'photo') + ', ' + Math.max(1, Math.round(src.bytes / 1024)) + ' KB</span></div>' : '') +
+    '<div class="tiny muted" style="margin:12px 0 6px;text-align:center">or paste it</div>' +
+    '<textarea class="input" id="imptext" rows="5" placeholder="Day 1: Push&#10;Bench press 4 x 6-8&#10;Incline DB press 3 x 8-12&#10;…">' + esc(imp.text || '') + '</textarea>' +
+    (imp.error ? '<div class="notice bad" style="margin-top:10px">' + esc(imp.error) + '</div>' : '') +
+    '<button class="btn primary" style="margin-top:12px" data-act="import-read"' + (ready && on ? '' : ' disabled') + '>Read it</button>';
+}
+function impBusySheet(){
+  const src = imp.src;
+  return '<div class="between"><div class="h2">Reading</div><button class="btn sm ghost" data-act="import-cancel">Cancel</button></div>' +
+    '<div class="empty" style="padding:28px 12px"><div class="spinner" style="margin:0 auto 12px"></div>' + esc(src && src.name ? src.name : 'the program') + '<div class="tiny muted" style="margin-top:6px">Usually 10 to 40 seconds.</div></div>';
+}
+function impOpts(list, cur, fmt){ return list.map(v => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (fmt ? fmt(v) : v) + '</option>').join(''); }
+function impRowHTML(d, i, row){
+  const key = d + ':' + i, s = row.src, chosen = row.choice && row.choice !== 'new' && row.choice !== 'skip' ? ex(row.choice) : null;
+  const opts = (row.choice ? '' : '<option value="" selected>Pick an exercise…</option>') +
+    row.cands.map(c => { const e = ex(c.id); return '<option value="' + c.id + '"' + (row.choice === c.id ? ' selected' : '') + '>' + esc(e.name) + ' · ' + esc(eqLabel(e.eq) || e.group) + '</option>'; }).join('') +
+    '<option value="search">Search the library…</option><option value="new"' + (row.choice === 'new' ? ' selected' : '') + '>Create “' + esc(s.name.length > 24 ? s.name.slice(0, 24) + '…' : s.name) + '” as new</option><option value="skip"' + (row.choice === 'skip' ? ' selected' : '') + '>Skip this one</option>';
+  const nums = (n, lo) => Array.from({length: n - (lo || 1) + 1}, (_, k) => k + (lo || 1));
+  let spec = '';
+  if (row.choice && row.choice !== 'skip') {
+    const kind = chosen ? (chosen.type === 'cardio' ? 'cardio' : chosen.time ? 'timed' : 'lift') : (s.kind === 'cardio' || s.minutes > 0 ? 'cardio' : s.seconds > 0 ? 'timed' : 'lift');
+    if (kind === 'cardio') spec = '<label>Minutes<select class="sm" data-imp-set="' + key + ':min">' + impOpts([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120], row.min || s.minutes || 20) + '</select></label>';
+    else if (kind === 'timed') spec = '<label>Sets<select class="sm" data-imp-set="' + key + ':sets">' + impOpts(nums(8), row.sets) + '</select></label><label>Seconds<select class="sm" data-imp-set="' + key + ':secs">' + impOpts([10, 15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180], row.secs || s.seconds || 30) + '</select></label>';
+    else spec = '<label>Sets<select class="sm" data-imp-set="' + key + ':sets">' + impOpts(nums(8), row.sets) + '</select></label><label>Reps<select class="sm" data-imp-set="' + key + ':reps">' + impOpts(nums(30), row.fail ? 0 : row.reps) + '<option value="fail"' + (row.fail ? ' selected' : '') + '>Failure</option></select></label>' +
+      (row.fail ? '' : '<label>Up to<select class="sm" data-imp-set="' + key + ':hi"><option value="0"' + (!row.hi ? ' selected' : '') + '>Same</option>' + impOpts(nums(30, row.reps + 1), row.hi) + '</select></label>');
+  }
+  return '<div class="improw' + (row.choice ? '' : ' needs') + '"><div class="tiny muted ellip">' + esc(s.name) + (impSpec(s) ? ' <span class="faint">· ' + esc(impSpec(s)) + '</span>' : '') + '</div>' +
+    '<select class="sm" style="width:100%;margin-top:4px" data-imp-ex="' + key + '" aria-label="Library match">' + opts + '</select>' +
+    (spec ? '<div class="opts" style="margin-top:6px">' + spec + '</div>' : '') +
+    (row.choice && row.choice !== 'skip' && row.pair ? '<div class="tiny" style="margin-top:4px">⇅ Superset with the next one · <button class="btn link small" data-act="imp-pair" data-key="' + key + '">Split</button></div>' : '') + '</div>';
+}
+function impReviewSheet(){
+  const p = imp.program, days = p.days, training = days.filter(d => !d.rest), rows = [].concat.apply([], training.map(d => d.ex));
+  const kept = rows.filter(r => r.choice && r.choice !== 'skip'), open = rows.filter(r => !r.choice).length;
+  const hasWeek = training.some(d => d.weekday >= 0);
+  let schedule = '';
+  if (imp.mode === 'week') schedule = '<div class="stack" style="gap:6px;margin-top:8px">' + days.map((d, k) => d.rest ? '' : '<div class="row" style="gap:8px"><span class="small grow ellip">' + esc(d.name) + '</span><select class="sm" data-imp-week="' + k + '" style="width:150px"><option value="-1"' + (d.weekday < 0 ? ' selected' : '') + '>Not scheduled</option>' + [1, 2, 3, 4, 5, 6, 0].map(w => '<option value="' + w + '"' + (d.weekday === w ? ' selected' : '') + '>' + DAYS_LONG[w] + '</option>').join('') + '</select></div>').join('') + '</div><div class="tiny muted" style="margin-top:8px">Replaces your weekly plan.</div>';
+  else if (imp.mode === 'order') schedule = '<div class="stack" style="gap:4px;margin-top:8px">' + days.map((d, k) => '<div class="row" style="gap:8px"><span class="eyebrow" style="width:50px">Day ' + (k + 1) + '</span><span class="small grow' + (d.rest ? ' muted' : '') + '">' + esc(d.rest ? 'Rest' : d.name) + '</span></div>').join('') + '</div><div class="tiny muted" style="margin-top:8px">Runs top to bottom one day at a time, starting today with Day 1. Switches Plan to a repeating order; "Today is" under Plan moves it.</div>';
+  else schedule = '<div class="tiny muted" style="margin-top:8px">The routines land under Plan for you to schedule.</div>';
+  return '<div class="between"><div class="h2">Review the program</div><button class="btn sm ghost" data-act="import-back">Back</button></div>' +
+    '<input class="input" data-imp="name" value="' + esc(p.name || '') + '" placeholder="Program name" style="margin:8px 0 6px">' +
+    '<div class="small muted" style="margin-bottom:10px">' + training.length + ' training day' + (training.length === 1 ? '' : 's') + ', ' + rows.length + ' exercise' + (rows.length === 1 ? '' : 's') + '. ' + (open ? open + ' still need' + (open === 1 ? 's' : '') + ' a pick; unpicked rows are skipped.' : 'Every row has a match; change any that look wrong.') + '</div>' +
+    (p.notes ? '<div class="notice" style="margin-bottom:10px"><b>From the program:</b> ' + esc(p.notes) + '</div>' : '') +
+    days.map((d, k) => d.rest ? '' : '<div class="card flat impday"><input class="input" data-imp-day="' + k + '" value="' + esc(d.name) + '" aria-label="Day name" style="font-family:var(--display);font-size:18px;font-weight:700;text-transform:uppercase;margin-bottom:6px">' +
+      (d.ex.length ? d.ex.map((row, i) => impRowHTML(k, i, row)).join('') : '<div class="empty">No exercises on this day.</div>') + '</div>').join('') +
+    '<div class="card flat" style="margin-top:4px"><div class="eyebrow">Schedule</div><div class="toggles" style="margin-top:8px"><button class="chip' + (imp.mode === 'week' ? ' on' : '') + '" data-act="imp-mode" data-v="week">By weekday</button><button class="chip' + (imp.mode === 'order' ? ' on' : '') + '" data-act="imp-mode" data-v="order">Repeating order</button><button class="chip' + (imp.mode === 'none' ? ' on' : '') + '" data-act="imp-mode" data-v="none">Routines only</button></div>' + schedule +
+    (!hasWeek && imp.mode === 'week' ? '<div class="tiny muted" style="margin-top:6px">The program does not name weekdays; pick them above or use a repeating order.</div>' : '') + '</div>' +
+    '<div class="row" style="margin-top:12px;gap:8px"><span class="small grow">Keep rest times, tempo and notes on the exercises</span><button class="chip' + (imp.keep ? ' on' : '') + '" data-act="imp-keep" aria-pressed="' + (imp.keep ? 'true' : 'false') + '">' + (imp.keep ? 'On ✓' : 'Off') + '</button></div>' +
+    '<button class="btn primary" style="margin-top:14px" data-act="imp-save"' + (kept.length ? '' : ' disabled') + '>Add ' + training.filter(d => d.ex.some(r => r.choice && r.choice !== 'skip')).length + ' routine' + (training.filter(d => d.ex.some(r => r.choice && r.choice !== 'skip')).length === 1 ? '' : 's') + (imp.mode === 'none' ? '' : ' + plan') + '</button>';
+}
+function impSheet(){ if (!imp) impOpen(); return imp.step === 'busy' ? impBusySheet() : imp.step === 'review' ? impReviewSheet() : impPickSheet(); }
+/* Reading the chosen file: photos are shrunk to 1600 px JPEG on the phone so the upload is small; PDFs go as they are, up to about 6 MB. */
+function impFile(file){
+  if (!file) return;
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isPdf && !/^image\//.test(file.type)) { imp.error = 'Choose a PDF or an image.'; renderModal(); return; }
+  if (isPdf && file.size > 6.5 * 1024 * 1024) { imp.error = 'That PDF is over 6 MB. Try a photo of each page, or paste the text.'; renderModal(); return; }
+  imp.error = '';
+  const rd = new FileReader();
+  rd.onerror = () => { imp.error = 'Could not read that file.'; renderModal(); };
+  rd.onload = () => {
+    const url = String(rd.result || '');
+    if (isPdf) { imp.src = {kind: 'pdf', name: file.name, bytes: file.size, data: url.split(',')[1] || ''}; renderModal(); return; }
+    const im = new Image();
+    im.onerror = () => { imp.error = 'Could not read that photo. A screenshot or a JPEG works best.'; renderModal(); };
+    im.onload = () => {
+      try {
+        const max = 1600, sc = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        const out = c.toDataURL('image/jpeg', 0.85);
+        imp.src = {kind: 'image', name: file.name, bytes: Math.round(out.length * 0.75), media: 'image/jpeg', data: out.split(',')[1] || ''}; renderModal();
+      } catch (e) { imp.error = 'Could not prepare that photo.'; renderModal(); }
+    };
+    im.src = url;
+  };
+  rd.readAsDataURL(file);
+}
+async function impRead(){
+  const ta = $('#imptext'); imp.text = ta ? ta.value : imp.text;
+  const src = imp.src && imp.src.kind !== 'text' ? imp.src : (imp.text.trim() ? {kind: 'text', name: 'pasted text', text: imp.text.trim()} : null);
+  if (!src) { imp.error = 'Choose a file or paste the program first.'; renderModal(); return; }
+  if (!navigator.onLine) { imp.error = 'You are offline. Imports need a connection.'; renderModal(); return; }
+  imp.src = src; imp.error = ''; imp.step = 'busy'; renderModal();
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null; imp.busy = ctl;
+  const body = src.kind === 'pdf' ? {pdf: src.data} : src.kind === 'image' ? {image: {media: src.media, data: src.data}} : {text: src.text};
+  try {
+    const res = await authFetch('/functions/v1/import-program', {method: 'POST', body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined});
+    let j = null; try { j = await res.json(); } catch (e) {}
+    if (imp.busy !== ctl) return;
+    if (!res.ok || !j || !j.program) { imp.error = j && j.error ? String(j.error) : res.status === 401 ? 'Sign in again under You, then retry.' : res.status === 404 ? 'The import service is not set up yet.' : 'Could not reach the import service (' + res.status + ').'; imp.step = 'pick'; renderModal(); return; }
+    imp.program = impPrepare(j.program);
+    const training = imp.program.days.filter(d => !d.rest);
+    imp.mode = training.some(d => d.weekday >= 0) ? 'week' : imp.program.days.length > training.length ? 'order' : (training.length <= 6 ? 'week' : 'order');
+    if (imp.mode === 'week' && !training.some(d => d.weekday >= 0)) { const slots = [1, 3, 5, 2, 4, 6, 0]; training.forEach((d, k) => { d.weekday = slots[k] !== undefined ? slots[k] : -1; }); }
+    imp.step = 'review'; renderModal();
+  } catch (e) {
+    if (imp.busy !== ctl) return;
+    imp.error = e && e.name === 'AbortError' ? '' : 'Could not reach the import service. Check the connection and try again.'; imp.step = 'pick'; renderModal();
+  }
+}
+function impRow(key){ const p = key.split(':'); const d = imp.program.days[+p[0]]; return d ? d.ex[+p[1]] : null; }
+/* Confirm: routines from the kept rows, custom exercises for the "create" picks, notes where asked, then the plan. */
+function impSave(){
+  const p = imp.program, made = [], seq = [];
+  for (const d of p.days) {
+    if (d.rest) { seq.push([]); continue; }
+    const items = [];
+    for (const row of d.ex) {
+      if (!row.choice || row.choice === 'skip') continue;
+      let id = row.choice;
+      if (id === 'new') {
+        const s = row.src, type = s.kind === 'cardio' || s.minutes > 0 ? 'cardio' : 'lift', group = type === 'cardio' ? 'Cardio' : (IMPORT_GROUPS[s.muscle] || 'Full body');
+        const e = {id: 'c_' + uid(), name: s.name.trim().slice(0, 60) || 'Exercise', type: type, group: group === 'Cardio' && type !== 'cardio' ? 'Full body' : group, eq: type === 'cardio' ? 'other' : (s.equipment || 'other')};
+        if (type === 'lift') { if (e.eq === 'barbell') e.bar = true; if (e.eq === 'bodyweight') e.bw = true; if (s.seconds > 0 && !(s.reps_lo > 0)) e.time = true; }
+        state.custom.push(e); impIndex = null; id = e.id;
+      }
+      items.push(impItem(row, id));
+      if (imp.keep) { const s = row.src; if (s.rest_seconds > 0 && ex(id).type !== 'cardio') state.exRest[id] = Math.min(600, Math.max(15, Math.round(s.rest_seconds / 15) * 15)); if (s.tempo && TEMPOS.indexOf(s.tempo) >= 0) state.exTempo[id] = s.tempo; if (s.note && !state.exNotes[id]) state.exNotes[id] = s.note.slice(0, 200); }
+    }
+    if (items.length && items[items.length - 1].pair) delete items[items.length - 1].pair;
+    if (!items.length) { seq.push([]); continue; }
+    const r = {id: uid(), name: (d.name || 'Day').trim().slice(0, 40), items: items}; state.routines.push(r); made.push(r); seq.push([r.id]);
+    d.rid = r.id;
+  }
+  if (!made.length) { toast('Nothing to add'); return; }
+  if (imp.mode === 'week') { const plan = {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []}; for (const d of p.days) if (d.rid && d.weekday >= 0) plan[d.weekday].push(d.rid); state.plan = plan; state.cycle.on = false; }
+  else if (imp.mode === 'order') { state.cycle = {on: true, seq: seq, start: todayKey()}; }
+  const mode = imp.mode; closeSheet(); imp = null; save(); render();
+  toast('Added ' + made.length + ' routine' + (made.length === 1 ? '' : 's') + (mode === 'week' ? ' to the weekly plan' : mode === 'order' ? ' as a repeating order' : ''));
+}
 function renderModal(){
   if (!sheet) { modalEl.innerHTML = ''; return; }
   let inner = '';
@@ -1369,6 +1514,8 @@ function renderModal(){
       (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + newBadgesHTML(w.ach) + goalsReachedHTML(w.goalsDone) +
       '<div style="margin-top:12px">' + coachSummaryHTML(w.coach) + '</div>' +
       '<button class="btn primary" style="margin-top:14px" data-act="summary-done">Done</button>' + updateRoutineBlock(w) + '<div class="row" style="margin-top:10px;gap:14px;justify-content:center;flex-wrap:wrap"><button class="btn link small" data-act="share" data-id="' + w.id + '">Share</button><button class="btn link small" data-act="summary" data-id="' + w.id + '">Full summary</button><button class="btn link small" data-act="reopen" data-id="' + w.id + '">Reopen</button><button class="btn link small" data-act="save-routine" data-id="' + w.id + '">' + (w.routine ? 'Save as a new routine' : 'Save as routine') + '</button></div>';
+  } else if (sheet.type === 'import') {
+    inner = impSheet();
   } else if (sheet.type === 'food-pick') {
     inner = foodPickSheet();
   } else if (sheet.type === 'food-add' || sheet.type === 'food-item') {
@@ -1477,7 +1624,7 @@ function renderModal(){
       state.routines.map(r => '<button class="item" data-act="start-routine" data-rid="' + r.id + '"><span><b>' + esc(r.name) + '</b><br><span class="small muted">' + (r.items.map(it => esc(ex(it.ex).name)).join(', ') || 'Empty') + '</span></span><span class="g">Start</span></button>').join('') +
       '<button class="item" data-act="start-routine" data-rid=""><span><b>Blank workout</b><br><span class="small muted">Add exercises as you go</span></span><span class="g">Start</span></button></div>';
   } else if (sheet.type === 'pick-ex') {
-    inner = '<div class="between"><div class="h2">' + (sheet.for === 'swap' ? 'Swap ' + esc(ex(state.active.entries[sheet.i].ex).name) + ' for' : 'Add exercise') + '</div><button class="btn sm ghost" data-act="' + (sheet.for === 'routine' ? 'back-routine' : 'close') + '">' + (sheet.for === 'routine' ? 'Back' : 'Close') + '</button></div>' +
+    inner = '<div class="between"><div class="h2">' + (sheet.for === 'swap' ? 'Swap ' + esc(ex(state.active.entries[sheet.i].ex).name) + ' for' : 'Add exercise') + '</div><button class="btn sm ghost" data-act="' + (sheet.for === 'routine' ? 'back-routine' : sheet.for === 'import' ? 'import-review' : 'close') + '">' + (sheet.for === 'routine' || sheet.for === 'import' ? 'Back' : 'Close') + '</button></div>' +
       '<input class="input" id="exsearch" placeholder="Search ' + CATALOG.concat(state.custom).filter(visibleEx).length + ' exercises, or type a new one" value="' + esc(sheet.q || '') + '" style="margin:10px 0" autocomplete="off">' + trackOffNote() + exChipsHTML() + '<div class="list" id="exlist">' + exListHTML() + '</div>';
   } else if (sheet.type === 'routine') {
     const r = routine(sheet.rid); if (!r) { sheet = null; modalEl.innerHTML = ''; return; }
@@ -1773,6 +1920,7 @@ function logSet(i){
 }
 function removeEntry(i){ const a = state.active, name = ex(a.entries[i].ex).name; a.entries.splice(i, 1); a.idx = clamp(a.idx, 0, Math.max(0, a.entries.length - 1)); if (sheet) { sheet = null; renderModal(); } save(); render(); toast(name + ' removed from today'); }
 function pickExercise(exId){
+  if (sheet.for === 'import') { const row = imp && imp.program ? impRow(sheet.key) : null; if (row) { row.choice = exId; const e = ex(exId); if (e.type === 'cardio' && !row.min) row.min = row.src.minutes || 20; } sheet = {type: 'import'}; renderModal(); return; }
   if (sheet.for === 'routine') {
     const r = routine(sheet.rid); const e = ex(exId);
     r.items.push(e.type === 'cardio' ? {ex: exId, sets: 1, min: 20} : (e.time ? {ex: exId, sets: 3, reps: 30} : {ex: exId, sets: 3, reps: 8, hi: 10}));
@@ -2019,6 +2167,16 @@ app.addEventListener('click', e => {
     case 'target-open': { const a = state.active, en = a && a.entries[i]; if (!en) break; const r = a.routine ? routine(a.routine) : null, it = r ? r.items.find(x => x.ex === en.ex) : null; sheet = {type: 'target', i: i, toRoutine: false, orig: it ? Object.assign({}, it) : null}; renderModal(); break; }
     case 'achv-open': sheet = {type: 'achv'}; renderModal(); break;
     case 'goal-new': sheet = {type: 'goal', id: null, draft: newGoal('lift')}; renderModal(); break;
+    case 'import-open': impOpen(); break;
+    case 'import-file': { const f = $('#impfile'); if (f) f.click(); break; }
+    case 'import-read': impRead(); break;
+    case 'import-cancel': if (imp) { if (imp.busy) { try { imp.busy.abort(); } catch (e) {} } imp.busy = null; imp.step = 'pick'; } renderModal(); break;
+    case 'import-back': if (imp) imp.step = 'pick'; renderModal(); break;
+    case 'import-review': sheet = {type: 'import'}; if (imp && imp.program) imp.step = 'review'; renderModal(); break;
+    case 'imp-mode': if (imp) imp.mode = t.dataset.v; renderModal(); break;
+    case 'imp-keep': if (imp) imp.keep = !imp.keep; renderModal(); break;
+    case 'imp-pair': { const row = imp && imp.program ? impRow(t.dataset.key) : null; if (row) row.pair = false; renderModal(); break; }
+    case 'imp-save': if (imp && imp.program) impSave(); break;
     case 'food-pick': sheet = {type: 'food-pick', slot: t.dataset.slot || slotNow(), q: '', tab: 'recent', focusSearch: true}; renderModal(); break;
     case 'food-tab': { sheet.tab = t.dataset.t; const list = $('#foodlist'); if (list) list.innerHTML = foodListHTML(); else renderModal(); break; }
     case 'food-cat': { sheet.cat = t.dataset.c; const list = $('#foodlist'); if (list) list.innerHTML = foodListHTML(); break; }
@@ -2210,6 +2368,17 @@ app.addEventListener('change', e => {
   if (el.dataset.cycleToday !== undefined) { const k = +el.value; state.cycle.start = keyOf(addDays(new Date(), -k)); save(); render(); toast('Today is day ' + (k + 1)); return; }
   if (el.dataset.planAdd !== undefined) { const d = el.dataset.planAdd; if (el.value) { const list = state.plan[d] || (state.plan[d] = []); if (list.indexOf(el.value) < 0) list.push(el.value); } render(); return; }
   if (el.dataset.foodQty !== undefined && sheet) { const v = parseFloat(el.value); if (!isNaN(v) && v > 0) sheet.qty = Math.round(v * 4) / 4; return; }
+  if (el.id === 'impfile' && imp) { impFile(el.files && el.files[0]); return; }
+  if (el.dataset.imp !== undefined && imp && imp.program) { imp.program.name = el.value; return; }
+  if (el.dataset.impDay !== undefined && imp && imp.program) { const d = imp.program.days[+el.dataset.impDay]; if (d) d.name = el.value; return; }
+  if (el.dataset.impWeek !== undefined && imp && imp.program) { const d = imp.program.days[+el.dataset.impWeek]; if (d) d.weekday = +el.value; return; }
+  if (el.dataset.impEx !== undefined && imp && imp.program) { const row = impRow(el.dataset.impEx); if (!row) return;
+    if (el.value === 'search') { sheet = {type: 'pick-ex', for: 'import', key: el.dataset.impEx, q: row.src.name, focusSearch: true}; renderModal(); return; }
+    row.choice = el.value || null; if (row.choice && row.choice !== 'new' && row.choice !== 'skip') { const e = ex(row.choice); if (e.type === 'cardio' && !row.min) row.min = row.src.minutes || 20; } renderModal(); return; }
+  if (el.dataset.impSet !== undefined && imp && imp.program) { const p = el.dataset.impSet.split(':'), row = impRow(p[0] + ':' + p[1]); if (!row) return; const k = p[2];
+    if (k === 'reps') { if (el.value === 'fail') { row.fail = true; } else { row.fail = false; row.reps = +el.value; if (row.hi && row.hi <= row.reps) row.hi = 0; } }
+    else row[k] = +el.value;
+    renderModal(); return; }
   if (el.dataset.foodSlot !== undefined && sheet) { sheet.slot = el.value; return; }
   if (el.dataset.foodF !== undefined && sheet && sheet.draft) { sheet.draft[el.dataset.foodF] = el.value; return; }
   if (el.dataset.foodTarget !== undefined) { const k = el.dataset.foodTarget, v = parseInt(el.value, 10); if (!isNaN(v)) { state.settings.food.targets[k] = Math.max(0, v); save(); render(); } return; }
@@ -2300,6 +2469,7 @@ app.addEventListener('input', e => {
   if (el.dataset.calc) { const c = state.ui.calc; const v = parseFloat(el.value); if (!c || isNaN(v)) return; if (el.dataset.calc === 'w') c.w = Math.max(0, toLb(v)); else c.r = clamp(Math.round(v), 1, 30); patchCalc(); save(); return; }
   if (el.id === 'exsearch' && sheet) { sheet.q = el.value; const list = $('#exlist'); if (list) { list.innerHTML = exListHTML(); list.scrollTop = 0; } }
   if (el.dataset && el.dataset.foodQty !== undefined && sheet && sheet.food) { const v = parseFloat(el.value), box = $('#foodtot'); if (!isNaN(v) && v > 0 && box) box.innerHTML = foodTotHTML(sheet.food, v); return; }
+  if (el.id === 'imptext' && imp) { imp.text = el.value; return; }
   if (el.id === 'foodsearch' && sheet) { sheet.q = el.value; const list = $('#foodlist'); if (list) { list.innerHTML = foodListHTML(); list.scrollTop = 0; } }
   if (el.id === 'fb-msg' || el.id === 'fb-name' || el.id === 'fb-email') { if (!state.ui.fb) state.ui.fb = {type: 'feature', msg: '', name: '', email: ''}; state.ui.fb[el.id.slice(3)] = el.value; save(); }
 });

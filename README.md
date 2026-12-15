@@ -62,6 +62,12 @@ Both are computed from the log, never stored as facts, so they agree on every ph
 
 Goals live on Progress (`state.goals`, merged by id with the newest edit winning): a weight on a lift, a club tier, a body weight, workouts a week for a stretch, one run of a distance, total cardio distance, or drinks a week under a number. `goalProgress()` reads the value from the log and writes a pace line from the recent trend (`slopePerWeek` over the last 8 weeks of best singles or weigh-ins, or the average rate since the goal was set); goals reached during a workout show on the finish sheet, body-weight goals toast when a weigh-in lands them. The drinks log (`state.drinks`, same shape as water) is off until turned on under You; from that day a day with nothing logged counts as dry, which feeds the Dry week and Dry month badges, the two tiles, and the drinks goal. In the phone app an optional evening reminder (one repeating local notification, id 8) asks whether there is anything to log; tapping it lands on the drinks card.
 
+## Importing a program
+
+Plan > Routines > Import takes a PDF, a photo or screenshot, or pasted text and turns it into routines and a plan. The reading happens in `supabase/functions/import-program/index.ts`, an Edge Function on the account project: it checks the caller's login against the auth service, counts that account's imports in the last 24 hours (`public.import_log`, from `supabase/import_log.sql`; ten a day), then sends the document to the Claude API (`claude-sonnet-5-5`, structured JSON output against a fixed schema) and returns days and exercises as written, with sets, rep ranges, timed holds, cardio minutes, supersets, rest, tempo and notes. The function needs the `ANTHROPIC_API_KEY` secret and "Verify JWT" turned off (the platform's check only understands legacy keys; the code does its own). `web/tests/fn91.mjs` runs it under Node with a Deno shim and a fake network.
+
+In the app, `matchEx()` (part2) maps each name to the library: both sides reduce to word stems with the search box's aliases plus a few program-specific phrases ("side raises", "military press", "assault bike"), scored so the same words in any order win, every word present with extras is next, keywords and group fill in after that, and a tie goes to the lift people log most. The review sheet (`impReviewSheet`, part3) shows every row as a dropdown of candidates with "Search the library", "Create as new" and "Skip", editable sets and reps (seconds for timed holds, minutes for cardio), the superset pairing, and a schedule choice: weekdays (replaces `state.plan`), a repeating order (`state.cycle`, rest days included), or routines only. Nothing is written until the button at the bottom. Photos are shrunk to 1600 px JPEG on the phone before upload; PDFs go as they are up to about 6 MB. Imports need the account service, so the website build without sync config shows why the button is off.
+
 ## The food log
 
 Off until turned on under You. The catalog (`FOOD_ROWS` in part2, about 200 everyday foods with a serving, grams and calories plus protein, carbs and fat per serving) is searched by name and keyword; what the user creates lands in `state.foods` (merged by id, newest `updated` wins) and what they log in `state.meals[date]` as items with a slot (breakfast, lunch, dinner, snacks), a serving count and the totals for that count, deleted through `deleted.m` tombstones so a removal survives sync. Targets come from the macro card (`macros()`, so they follow the goal and the body weight) unless the user types their own under You (`settings.food.targets`). The Today card shows calories against the target, the three macro bars and the day's meals; the add sheet has recent, frequent, own and full-catalog tabs, a copy of yesterday's same meal, "Just the numbers" for a one-off, and "Create a food" which saves under Mine. The week sheet averages logged days only. Two badges (`food7`, `protein7`) and three tiles (calories today, protein today, 7-day average) hang off it. There is no barcode or photo step on purpose: the catalog plus the user's own foods covers the meals people eat repeatedly, which is where the value is.
@@ -78,7 +84,7 @@ Supabase setup lives in the project dashboard: the table and the `delete_user` f
 
 ## Secrets
 
-None are in this repo. The App Store Connect API key (.p8) lives only in Codemagic. Netlify form submissions (the in-app feedback) go to the Netlify dashboard.
+None are in this repo. The App Store Connect API key (.p8) lives only in Codemagic. The Claude API key for program imports lives only in the Supabase project's Edge Function secrets. Netlify form submissions (the in-app feedback) go to the Netlify dashboard.
 
 ## Tests
 
@@ -94,4 +100,6 @@ node shot88.js                             # sets and reps mid-workout, achievem
 node shot89.js                             # goals of every type with pace lines, the drinks log, merge rules
 node shot90.js                             # the evening drinks reminder (phone app)
 node shot91.js                             # the food log: targets, search and servings, edit and delete, quick numbers, own foods, copy yesterday, badges, merge
+node shot92.js                             # import a program: pasted text, PDF and photo uploads, the review sheet, weekday and repeating-order schedules, errors
+node --experimental-strip-types fn91.mjs  # the import-program Edge Function under a Deno shim: login, cap, validation, model call, response mapping
 ```

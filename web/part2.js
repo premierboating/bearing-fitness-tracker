@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.8', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.9', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -2194,3 +2194,99 @@ function foodRun(n, test){
   return {done: best >= n, prog: Math.min(1, Math.max(now, best) / n), line: (best >= n ? n : now) + ' of ' + n + ' days', date: at};
 }
 function foodWeek(){ return Array.from({length: 7}, (_, k) => { const d = keyOf(addDays(new Date(), k - 6)); return Object.assign({date: d}, dayTotals(d)); }); }
+
+/* ---------- Import a program: match the names in someone else's program to the library ----------
+   The import service returns exercises as written ("DB Incline Press", "Pull Ups", "Zone 2 bike"). Both sides are
+   reduced to word stems with the same aliases the search box uses, then scored: the same words in any order wins,
+   every word present with extras is next, keywords and group fill in after that, and a tie goes to the lift people
+   log most. Nothing is matched silently: every row on the review sheet shows the candidates as a dropdown. */
+const IMPORT_ALIASES = {bw: 'bodyweight', inc: 'incline', dec: 'decline', alt: 'alternating', sa: 'single-arm', unilateral: 'single', one: 'single', tri: 'triceps', tris: 'triceps', bi: 'biceps', bis: 'biceps', ext: 'extension', exts: 'extension', mach: 'machine', cbl: 'cable', wtd: 'weighted', oh: 'overhead', pullup: 'pull-up', chinup: 'chin-up', pushup: 'push-up', situp: 'sit-up', stepup: 'step-up', stepups: 'step-up', flies: 'fly', fly: 'fly', skullcrushers: 'skull crusher', skullcrusher: 'skull crusher', hamstrings: 'hamstring', shoulders: 'shoulder', lateral: 'lateral', lat: 'lat', bentover: 'bent-over', conventional: '', regular: '', standard: '', normal: '', barbel: 'barbell', dumbell: 'dumbbell', dumbells: 'dumbbell', dumbbells: 'dumbbell', kettlebells: 'kettlebell', ss: '', superset: '', ups: 'up', military: 'overhead', bodyweight: 'bodyweight'};
+/* Whole phrases first: the way programs name a movement when the library calls it something else. */
+const IMPORT_PHRASES = [[/\b(each|per|every) (side|leg|arm|hand)\b/g, ''], [/\b\d+\s*[x×]\s*\d+(-\d+)?\b/g, ''], [/^row(ing)?\b(?=.*\d)/, 'rowing machine'], [/\brear delt raises?\b/, 'rear delt fly'], [/^curls?$/, 'dumbbell curl'], [/\bside (lateral )?raises?\b/, 'lateral raise'], [/\bshoulder press\b/, 'overhead press'], [/\bab wheel rollouts?\b/, 'ab wheel'], [/\bstair ?masters?\b/, 'stair climber'], [/\bassault bike\b/, 'air bike'], [/\b(chest|pec) fl(y|ye|ies|yes)\b/, 'dumbbell fly'], [/\breverse fl(y|ye|ies|yes)\b/, 'rear delt fly'], [/\bbent[ -]?over (barbell )?rows?\b/, 'barbell row'], [/\b(single|one)[ -]arm (dumbbell|db) rows?\b/, 'dumbbell row'], [/\b(treadmill incline walk|incline treadmill( walk)?)\b/, 'incline walk'], [/^rowing$|\brow(ing)? machine\b|\berg\b/, 'rowing machine'], [/^calf raises?$/, 'standing calf raise'], [/^shrugs?$/, 'barbell shrug'], [/^rows?$/, 'barbell row'], [/^(bench|bench press)$/, 'barbell bench press'], [/^(squats?)$/, 'back squat'], [/\bclose[ -]grip bench$/, 'close-grip bench press'], [/\bsit[ -]?ups?\b/, 'sit-up'], [/\bpush[ -]?ups?\b/, 'push-up'], [/\bpull[ -]?ups?\b/, 'pull-up'], [/\bchin[ -]?ups?\b/, 'chin-up'], [/\bstep[ -]?ups?\b/, 'step-up'], [/\bincline (db|dumbbell) bench( press)?\b/, 'incline dumbbell press'], [/\b(db|dumbbell) incline bench( press)?\b/, 'incline dumbbell press']];
+const IMPORT_STOP = {zone: 1, easy: 1, steady: 1, light: 1, heavy: 1, moderate: 1, pace: 1, min: 1, mins: 1, minute: 1, minutes: 1, sec: 1, secs: 1, second: 1, seconds: 1, x: 1, of: 1, the: 1, and: 1, with: 1, for: 1, per: 1, each: 1, warm: 1, warmup: 1, set: 1, sets: 1, rep: 1, reps: 1, to: 1, a: 1, an: 1, or: 1, as: 1, on: 1, at: 1, optional: 1, amrap: 1, rpe: 1, hold: 1, holds: 1};
+const IMPORT_MODS = {tempo: 1, paused: 1, pause: 1, slow: 1, explosive: 1, speed: 1, heavy: 1, light: 1, weighted: 1, banded: 1, strict: 1, controlled: 1};
+function impStem(w){
+  if (w.length <= 3) return w;
+  if (/sses$/.test(w)) return w.slice(0, -2);
+  if (/(ches|shes|xes)$/.test(w)) return w.slice(0, -2);
+  if (/ies$/.test(w)) return w.slice(0, -3) + 'y';
+  if (/s$/.test(w) && !/ss$/.test(w) && !/us$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+function impTokens(s, phrases){
+  const out = []; let str = String(s || '').toLowerCase().replace(/[’']/g, '').replace(/\s+/g, ' ').trim();
+  if (phrases) for (const ph of IMPORT_PHRASES) str = str.replace(ph[0], ph[1]);
+  str.replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).forEach(w => {
+    let a = IMPORT_ALIASES[w]; if (a === undefined) a = SEARCH_ALIASES[w];
+    const words = a === undefined ? [w] : a.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+    for (const x of words) { if (/\d/.test(x) || IMPORT_STOP[x]) continue; out.push(impStem(x)); }
+  });
+  return out;
+}
+const IMPORT_NEAR = {bench: ['press'], press: ['bench'], machine: ['cable'], cable: ['machine'], raise: ['fly'], fly: ['raise']};
+let impIndex = null;
+function impLibrary(){
+  const lib = CATALOG.concat(state.custom.filter(e => !e.archived));
+  if (impIndex && impIndex.n === lib.length) return impIndex.list;
+  impIndex = {n: lib.length, list: lib.map(e => ({e: e, name: impTokens(e.name), hay: impTokens(e.name + ' ' + (e.k || '') + ' ' + (e.group || '') + ' ' + (e.eq || '') + ' ' + eqLabel(e.eq))}))};
+  return impIndex.list;
+}
+function impScore(q, row){
+  if (!q.length) return 0;
+  const near = w => (IMPORT_NEAR[w] || []).some(x => row.name.indexOf(x) >= 0) ? 0.5 : 0;
+  const inName = q.reduce((n, w) => n + (row.name.indexOf(w) >= 0 ? 1 : near(w)), 0), inHay = q.reduce((n, w) => n + (row.hay.indexOf(w) >= 0 ? 1 : near(w)), 0);
+  const extra = Math.max(0, row.name.length - q.length), e = row.e;
+  let s = 0;
+  if (inName === q.length && row.name.length === q.length) s = 100;
+  else if (inName === q.length) s = 80 - 5 * extra;
+  else if (inHay === q.length) s = 55 - 3 * extra;
+  else if (inHay >= Math.ceil(q.length / 2) && inHay >= 1) s = 10 * inHay - 3 * (q.length - inHay) - 2 * extra;
+  if (s <= 0) return 0;
+  const major = MAJOR_LIFTS.indexOf(e.id);
+  if (major >= 0) s += 4 - major / 10; else if (BIG_LIFTS[e.id] || STD[e.id]) s += 2;
+  if (e.id.indexOf('c_') === 0) s += 1;
+  return s;
+}
+/* Ranked library matches for a name from a program; cardio hints keep cardio entries on top for cardio lines. */
+function matchEx(name, hint){
+  const q = impTokens(name, true); if (!q.length) return [];
+  const want = hint === 'cardio' ? 'cardio' : hint === 'lift' ? 'lift' : '';
+  const run = qq => { const scored = impLibrary().map(row => { let s = impScore(qq, row); if (s && want && row.e.type !== want) s -= 25; return {id: row.e.id, score: s}; }).filter(x => x.score >= 8); scored.sort((a, b) => (b.score - a.score) || (ex(a.id).name.length - ex(b.id).name.length)); return scored.slice(0, 6); };
+  let best = run(q);
+  /* "Tempo squat", "paused bench": when the modifier keeps the library name from matching, try without it. */
+  if (!(best[0] && best[0].score >= 55)) { const bare = q.filter(w => !IMPORT_MODS[w]); if (bare.length && bare.length < q.length) { const alt = run(bare); if (alt[0] && (!best[0] || alt[0].score > best[0].score)) best = alt; } }
+  return best;
+}
+const IMPORT_GROUPS = {chest: 'Chest', shoulders: 'Shoulders', back: 'Back', arms: 'Arms', legs: 'Legs', core: 'Core', 'full body': 'Full body', cardio: 'Cardio', other: 'Full body'};
+/* A routine item from a reviewed row and the library entry it points at. */
+function impItem(row, exId){
+  const e = ex(exId), s = row.src, sets = Math.min(8, Math.max(1, row.sets || 1));
+  if (e.type === 'cardio') return {ex: exId, sets: 1, min: Math.min(180, Math.max(5, row.min || s.minutes || 20))};
+  if (e.time) return {ex: exId, sets: sets, reps: Math.min(600, Math.max(5, row.secs || s.seconds || 30))};
+  const it = {ex: exId, sets: sets, reps: Math.min(30, Math.max(1, row.reps || 8))};
+  if (row.fail) it.fail = true; else if (row.hi && row.hi > it.reps) it.hi = Math.min(30, row.hi);
+  if (row.pair) it.pair = true;
+  return it;
+}
+/* The review rows for one program straight from the service: every exercise gets its candidates and a first choice. */
+function impPrepare(program){
+  const days = (program.days || []).map(d => ({name: String(d.name || '').trim() || 'Day', weekday: typeof d.weekday === 'number' && d.weekday >= 0 && d.weekday <= 6 ? d.weekday : -1, rest: !!d.rest && !(d.exercises || []).length,
+    ex: (d.exercises || []).map(x => {
+      const cands = matchEx(x.name, x.kind === 'cardio' || x.minutes > 0 ? 'cardio' : x.kind === 'lift' ? 'lift' : ''), top = cands[0];
+      const row = {src: x, cands: cands, choice: top && top.score >= 55 ? top.id : null, sets: x.sets > 0 ? x.sets : (x.minutes > 0 ? 1 : 3), reps: x.reps_lo > 0 ? x.reps_lo : 0, hi: x.reps_hi > x.reps_lo ? x.reps_hi : 0, fail: !!x.to_failure, secs: x.seconds || 0, min: x.minutes || 0, pair: !!x.superset_with_next};
+      if (!row.reps) row.reps = row.secs ? 0 : 8;
+      return row;
+    })}));
+  for (const d of days) if (d.ex.length) d.ex[d.ex.length - 1].pair = false;
+  return {name: String(program.name || '').trim(), notes: String(program.notes || '').trim(), days: days};
+}
+function impSpec(x){
+  const bits = [];
+  if (x.minutes > 0) bits.push(x.minutes + ' min');
+  else if (x.seconds > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + x.seconds + ' s');
+  else if (x.sets > 0 || x.reps_lo > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + (x.to_failure ? 'to failure' : x.reps_lo > 0 ? x.reps_lo + (x.reps_hi > x.reps_lo ? '-' + x.reps_hi : '') : ''));
+  if (x.rest_seconds > 0) bits.push('rest ' + (x.rest_seconds >= 60 ? Math.floor(x.rest_seconds / 60) + ':' + String(x.rest_seconds % 60).padStart(2, '0') : x.rest_seconds + ' s'));
+  if (x.tempo) bits.push('tempo ' + x.tempo);
+  if (x.note) bits.push(x.note);
+  return bits.join(' · ');
+}

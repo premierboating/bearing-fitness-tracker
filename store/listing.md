@@ -35,7 +35,7 @@ CARDIO AND RECOVERY
 Runs, walks, rides, rowing and more, logged by time and distance. Sauna, cold tub and hot tub tracked next to your workouts.
 
 PLANS THAT FIT YOUR WEEK
-Schedule by weekday, or as a repeating sequence of training days and rest days. Change a workout mid-session and save it as the new routine.
+Schedule by weekday, or as a repeating sequence of training days and rest days. Change a workout mid-session and save it as the new routine. Have a program already? Import the PDF, a screenshot or the text, check the matches, and it becomes your routines and your plan.
 
 PROGRESS THAT MEANS SOMETHING
 An athlete score out of 100 built from strength, cardio and consistency. Strength standards for the main lifts, one-rep max trends, your 1000 lb club total with the lift that moves it most, and achievements earned straight from your log.
@@ -73,6 +73,8 @@ Data collection: Yes, when the optional account is used.
 - User content > Other user content: collected (feedback form messages), not linked to the user, app functionality.
 
 No analytics, no advertising, no tracking. Answer "No" to "Do you or your third-party partners use data for tracking".
+
+Program imports (5.9) send the user's chosen file to the Claude API through the account service for one reading and nothing is retained, which is Apple's "optional disclosure" case for data used transiently and not stored, not used for tracking, and not shared beyond serving the request. Nothing changes on the label; the privacy policy page describes the import in its own section.
 
 ## App Review notes
 
