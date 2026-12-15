@@ -12,7 +12,11 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.bengruver.bearing
       node: 22
-      xcode: latest
+      # Pinned, not "latest": since Nov 29, 2026 "latest" means Xcode 27.2, and the Mac mini M2 pool for it is the one every
+      # default build lands in, so builds sit at "Waiting for an available Mac mini M2" for an hour or more. 26.6 is the image
+      # that built #10 (TestFlight 110) and its pool has capacity. Move the pin forward when Apple requires a newer SDK
+      # (they announce it each spring) or when 27.x queues clear.
+      xcode: 26.6
     triggering:
       events: [push]
       branch_patterns:
@@ -47,6 +51,7 @@ workflows:
     environment:
       node: 22
       java: 21
+      xcode: 26.6
     scripts:
       - name: Install
         script: npm ci

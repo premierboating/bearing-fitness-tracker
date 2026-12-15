@@ -44,6 +44,8 @@ That writes `web/setlist.html` (the single-file app), `dist/site/` (the Netlify 
 3. Run `python3 web/build_site.py` and commit `www/` with the source.
 4. Push to `main`. Codemagic builds the iOS archive, signs it with the App Store Connect key kept in Codemagic, and uploads it to TestFlight. The Android workflow produces a debug APK as a build artifact.
 
+If a build sits at "Waiting for an available Mac mini M2" for more than about fifteen minutes, the Xcode image it is pinned to in `codemagic.yaml` has a full pool. Each Xcode version has its own pool of Mac minis, and `latest` is the busiest because every default build lands there. Pin a version that has capacity (26.6 as of December 2026) and push; `cancel_previous_builds` drops the waiting build and the new one starts within minutes.
+
 ## The rest alert
 
 Settings under You: sound, vibration, both or nothing, and a choice of four tones. The tones are small synth patches in `part3.js`; the website plays them live through Web Audio, and `web/tools/render_tones.js` renders the same patches to `web/sounds/*.wav`, which `build_site.py` copies to the root of the site and of `www/`. The App Store app plays the file natively through `plugins/bearing-native` (AVAudioSession playback, mixed with other audio and ducking it), so it is heard with the ring switch on silent and through headphones. The lock-screen notification plays the same file; for vibration only it plays `silent.wav`, which carries the vibration without a sound. iOS plays no notification sound while the ring switch is on silent, whatever the app; that is a platform rule, not a setting. After changing a tone patch, run `python3 mk_test.py && node tools/render_tones.js` and rebuild.
