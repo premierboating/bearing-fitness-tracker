@@ -60,6 +60,10 @@ Both are computed from the log, never stored as facts, so they agree on every ph
 
 Goals live on Progress (`state.goals`, merged by id with the newest edit winning): a weight on a lift, a club tier, a body weight, workouts a week for a stretch, one run of a distance, total cardio distance, or drinks a week under a number. `goalProgress()` reads the value from the log and writes a pace line from the recent trend (`slopePerWeek` over the last 8 weeks of best singles or weigh-ins, or the average rate since the goal was set); goals reached during a workout show on the finish sheet, body-weight goals toast when a weigh-in lands them. The drinks log (`state.drinks`, same shape as water) is off until turned on under You; from that day a day with nothing logged counts as dry, which feeds the Dry week and Dry month badges, the two tiles, and the drinks goal. In the phone app an optional evening reminder (one repeating local notification, id 8) asks whether there is anything to log; tapping it lands on the drinks card.
 
+## The food log
+
+Off until turned on under You. The catalog (`FOOD_ROWS` in part2, about 200 everyday foods with a serving, grams and calories plus protein, carbs and fat per serving) is searched by name and keyword; what the user creates lands in `state.foods` (merged by id, newest `updated` wins) and what they log in `state.meals[date]` as items with a slot (breakfast, lunch, dinner, snacks), a serving count and the totals for that count, deleted through `deleted.m` tombstones so a removal survives sync. Targets come from the macro card (`macros()`, so they follow the goal and the body weight) unless the user types their own under You (`settings.food.targets`). The Today card shows calories against the target, the three macro bars and the day's meals; the add sheet has recent, frequent, own and full-catalog tabs, a copy of yesterday's same meal, "Just the numbers" for a one-off, and "Create a food" which saves under Mine. The week sheet averages logged days only. Two badges (`food7`, `protein7`) and three tiles (calories today, protein today, 7-day average) hang off it. There is no barcode or photo step on purpose: the catalog plus the user's own foods covers the meals people eat repeatedly, which is where the value is.
+
 ## Sets and reps mid-workout
 
 The Target row on an exercise opens a sheet to change sets, reps and the top of the range (or "until failure"). `retarget()` re-runs the coach for the new range right away: the weight and rep goals update, the draft follows unless sets are already logged, and a checkbox copies the change into the routine for next time.
@@ -87,4 +91,5 @@ node shot87.js                             # What you track: confirm before turn
 node shot88.js                             # sets and reps mid-workout, achievements at finish, the club card
 node shot89.js                             # goals of every type with pace lines, the drinks log, merge rules
 node shot90.js                             # the evening drinks reminder (phone app)
+node shot91.js                             # the food log: targets, search and servings, edit and delete, quick numbers, own foods, copy yesterday, badges, merge
 ```

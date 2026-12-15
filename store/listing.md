@@ -43,6 +43,9 @@ An athlete score out of 100 built from strength, cardio and consistency. Strengt
 GOALS
 A weight on a lift, a club, a body weight, workouts a week, a run or a mileage total, each with a pace line that says whether you are on track.
 
+FOOD
+A food log against your calorie and macro targets, which follow your goal and body weight unless you set your own. Search a catalog of everyday foods, save your own, copy yesterday's meal, or just type the numbers. A week view that averages the days you logged.
+
 HYDRATION AND DRINKS
 A daily water goal from your body weight and the day's training, with quick-add buttons. An optional drinks log with a weekly number you set and dry-day streaks.
 
@@ -54,7 +57,7 @@ Everything works offline on your phone. Add a free account to sync between devic
 
 ## Keywords [100]
 
-workout,log,strength,lifting,gym,coach,cardio,rest timer,one rep max,hydration,routine,tracker
+workout,log,strength,lifting,gym,coach,cardio,rest timer,one rep max,macros,calories,routine,tracker
 
 ## What's new (first version)
 
@@ -66,7 +69,7 @@ Data collection: Yes, when the optional account is used.
 
 - Contact info > Email address: collected, linked to the user, used for app functionality (the account). Not used for tracking.
 - Health & Fitness > Fitness: collected (workouts, cardio, recovery sessions), linked to the user, app functionality.
-- Health & Fitness > Health: collected (body weight, water intake), linked to the user, app functionality.
+- Health & Fitness > Health: collected (body weight, water intake, food and drinks logged), linked to the user, app functionality.
 - User content > Other user content: collected (feedback form messages), not linked to the user, app functionality.
 
 No analytics, no advertising, no tracking. Answer "No" to "Do you or your third-party partners use data for tracking".

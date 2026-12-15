@@ -254,6 +254,12 @@
   .wday.had i::after{background:var(--warn); opacity:.85} .wday.dry.today i{outline:1px solid var(--accent)}
   .goalopts label{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); margin-bottom:10px} .goalopts select{width:100%; color:var(--text)} .goalopts .stepper-wrap{margin-bottom:10px}
 
+  /* food */
+  .mbars{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px}
+  .meals{margin-top:10px} .mealhead{margin-top:10px; padding-top:8px; border-top:1px solid var(--border)} .meals .mealhead:first-child{border-top:none; padding-top:0; margin-top:6px}
+  .foodrow{display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; padding:6px 0; color:var(--text); font:inherit; font-size:15px; cursor:pointer}
+  .fields{display:grid; grid-template-columns:1fr 1fr; gap:10px} .fields .fld{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted)} .fields .fld:first-child{grid-column:1 / -1} .fields .input{margin:0}
+
   /* Chart */
   .chart{width:100%; height:auto; display:block; font-family:var(--body)}
   .chart text{fill:var(--muted); font-size:11px}
