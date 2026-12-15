@@ -90,6 +90,12 @@ const PROGRAM = { found: true, name: 'Upper / Lower', notes: 'Add 5 lb to the ba
   console.log('cap error:', await page.$eval('.notice.bad', el => el.textContent));
   reply = { status: 422, body: { error: 'No workout program found in that.' } }; await page.click('[data-act="import-read"]'); await page.waitForTimeout(700);
   console.log('not found:', await page.$eval('.notice.bad', el => el.textContent));
+  reply = { status: 404, body: { code: 'NOT_FOUND', message: 'Requested function was not found' } }; await page.click('[data-act="import-read"]'); await page.waitForTimeout(700);
+  console.log('function missing:', await page.$eval('.notice.bad', el => el.textContent.slice(0, 60)));
+  reply = { status: 401, body: { code: 401, message: 'Invalid JWT' } }; await page.click('[data-act="import-read"]'); await page.waitForTimeout(700);
+  console.log('verify jwt still on:', await page.$eval('.notice.bad', el => el.textContent.slice(0, 70)));
+  reply = { status: 401, body: { error: 'Sign in again, then retry.' } }; await page.click('[data-act="import-read"]'); await page.waitForTimeout(700);
+  console.log('function says sign in:', await page.$eval('.notice.bad', el => el.textContent));
   await page.click('[data-act="close"]'); await page.waitForTimeout(100);
   // No account service in this build (the plain website): the sheet says so and the button is off.
   await ev(() => { __t.sheet = null; __t.renderModal(); });

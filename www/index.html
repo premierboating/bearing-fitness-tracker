@@ -545,7 +545,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '5.9', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '5.9.1', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -4295,7 +4295,10 @@ async function impRead(){
     const res = await authFetch('/functions/v1/import-program', {method: 'POST', body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined});
     let j = null; try { j = await res.json(); } catch (e) {}
     if (imp.busy !== ctl) return;
-    if (!res.ok || !j || !j.program) { imp.error = j && j.error ? String(j.error) : res.status === 401 ? 'Sign in again under You, then retry.' : res.status === 404 ? 'The import service is not set up yet.' : 'Could not reach the import service (' + res.status + ').'; imp.step = 'pick'; renderModal(); return; }
+    if (!res.ok || !j || !j.program) {
+      /* Messages from the function itself arrive as {error}; the platform in front of it answers with {code, message} when the function is missing or its own login check is still on. */
+      imp.error = j && j.error ? String(j.error) : res.status === 404 ? 'The import service is not set up yet: the import-program function is not deployed on the account project.' : res.status === 401 ? (j && j.message ? 'The account service refused the request before it reached the import function. In Supabase, open the import-program function and turn off "Verify JWT".' : 'Sign in again under You, then retry.') : 'Could not reach the import service (' + res.status + ').';
+      imp.step = 'pick'; renderModal(); return; }
     imp.program = impPrepare(j.program);
     const training = imp.program.days.filter(d => !d.rest);
     imp.mode = training.some(d => d.weekday >= 0) ? 'week' : imp.program.days.length > training.length ? 'order' : (training.length <= 6 ? 'week' : 'order');
