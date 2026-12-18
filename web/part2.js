@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '6.0', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '6.1', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -879,7 +879,10 @@ const CATALOG = [
   {id:"taichi", name:"Tai Chi", type:'cardio', group:"Cardio", eq:"other"},
   {id:"walkdog", name:"Dog Walk", type:'cardio', group:"Cardio", eq:"outdoors", k:"walk"},
   {id:"yardwork", name:"Yard Work", type:'cardio', group:"Cardio", eq:"outdoors", k:"mowing gardening"},
-  {id:"pickupgame", name:"Pickup Game", type:'cardio', group:"Cardio", eq:"sport", k:"any sport"}
+  {id:"pickupgame", name:"Pickup Game", type:'cardio', group:"Cardio", eq:"sport", k:"any sport"},
+  {id:"hyrox", name:"Hyrox Race", type:'cardio', group:"Cardio", eq:"other", k:"hyrox simulation race stations"},
+  {id:"bbjump", name:"Burpee Broad Jump", type:'lift', group:"Full body", eq:"bodyweight", bw:true, k:"hyrox bbj"},
+  {id:"sandbaglunge", name:"Sandbag Lunge", type:'lift', group:"Legs", eq:"other", k:"hyrox walking lunges"}
 ];
 const GROUPS = ['Chest','Shoulders','Back','Arms','Legs','Core','Full body','Cardio'];
 const CAT = {}; CATALOG.forEach(e => CAT[e.id] = e);
@@ -975,7 +978,7 @@ function routine(id){ return state.routines.find(r => r.id === id) || null; }
 function fresh(withSample){
   const s = {
     v: 1, sample: !!withSample,
-    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, food: {on: false, targets: {}}, lightUntil: null, setupDone: !!withSample},
+    settings: {unit: 'lb', rest: 90, sound: true, vibrate: true, tone: 'chime', hyrox: {division: 'open_m'}, metrics: {score: true, days7: true, lifted7: true, bwChange: true, run: false, walk: false, cycle: false, swim: false, lifted30: false, days30: false, days60: false, days90: false}, rpSecs: 20, bwReminderDays: 0, showBf: false, wuRest: 60, track: {lift: true, cardio: true}, rec: withSample ? {sauna: true, cold: true, hot: true} : {sauna: false, cold: false, hot: false}, score: true, goalDays: 0, water: {on: false, goal: 0, bonus: true}, alcohol: {on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, food: {on: false, targets: {}}, lightUntil: null, setupDone: !!withSample},
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
@@ -1010,6 +1013,7 @@ function normalizeState(s){
     if (!s.since) s.since = earliestDate(s.workouts);
     s.deleted = Object.assign({w: {}, r: {}, m: {}}, s.deleted || {}); s.sync = Object.assign({rev: 0}, s.sync || {});
     if (s.program === undefined) s.program = null;
+    s.settings.hyrox = Object.assign({division: 'open_m'}, s.settings.hyrox || {});
     s.settings.food = Object.assign({on: false, targets: {}}, s.settings.food || {}); if (!s.settings.food.targets || typeof s.settings.food.targets !== 'object') s.settings.food.targets = {}; s.meals = s.meals && typeof s.meals === 'object' ? s.meals : {}; s.foods = Array.isArray(s.foods) ? s.foods : [];
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
     s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, s.settings.alcohol || {});
@@ -1897,7 +1901,7 @@ function clubTierDates(){
 /* ---------- achievements ----------
    Earned from the log itself, so they are the same on every phone and survive a reinstall. Each one knows whether it is done,
    how far along it is, and when it was first earned where the log can say; otherwise the day the app first noticed counts. */
-const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['food', 'Food'], ['hydration', 'Hydration'], ['drinks', 'Drinks']];
+const ACHV_CATS = [['consistency', 'Consistency'], ['strength', 'Strength'], ['volume', 'Volume'], ['cardio', 'Cardio'], ['hyrox', 'Hyrox'], ['food', 'Food'], ['hydration', 'Hydration'], ['drinks', 'Drinks']];
 /* prog is 0..1; line is the short progress text; date is the day it was earned when the log can tell. */
 function achvList(){
   const A = [];
@@ -1951,6 +1955,8 @@ function achvList(){
   [[100, 'mi100', 'A hundred miles'], [500, 'mi500', 'Five hundred miles']].forEach(x => add(x[1], 'cardio', x[2], dispD(x[0]) + ' ' + dUnit() + ' of cardio, all time', 'wave', () => ({done: miles >= x[0], prog: Math.min(1, miles / x[0]), line: dispD(Math.min(miles, x[0])) + ' of ' + dispD(x[0]) + ' ' + dUnit(), date: miAt[x[0]] || null})));
   /* hydration: days at goal, in a row */
   add('food7', 'food', 'A week on the books', 'Log your food seven days in a row', 'bowl', () => foodRun(7, () => true));
+  add('hyrox1', 'hyrox', 'Hyrox rookie', 'Time a Hyrox session, any kind', 'bolt', () => { const s = hyroxSessions(); return {done: s.length > 0, prog: s.length ? 1 : 0, line: s.length ? '1 of 1' : '0 of 1', date: s.length ? s[0].date : null}; });
+  [[90, 'hyrox90', 'Sub-90'], [75, 'hyrox75', 'Sub-75'], [60, 'hyrox60', 'Sub-60']].forEach(x => add(x[1], 'hyrox', x[2], 'Finish a full Hyrox under ' + x[0] + ' minutes', 'trophy', () => { const f = hyroxFulls().filter(w => w.hyrox.total < x[0] * 60).sort((a, b) => a.date < b.date ? -1 : 1), best = hyroxBestFull(); return {done: f.length > 0, prog: best ? Math.min(1, (x[0] * 60) / best.hyrox.total) : 0, line: best ? 'best ' + hms(best.hyrox.total) : 'no full race yet', date: f.length ? f[0].date : null}; }));
   add('protein7', 'food', 'Protein week', 'Hit your protein target seven days in a row', 'bowl', () => { const tg = foodTargets(); return tg && tg.p ? foodRun(7, d => dayTotals(d).p >= tg.p) : {done: false, prog: 0, line: 'set a protein target under You', date: null}; });
   add('h7', 'hydration', 'Hydrated week', 'Hit your water goal seven days in a row', 'drop', () => hydrationRun(7));
   add('h30', 'hydration', 'Hydrated month', 'Hit your water goal thirty days in a row', 'drop', () => hydrationRun(30));
@@ -2005,7 +2011,7 @@ function dryDaysSince(from){ const a = state.settings.alcohol || {}; if (!a.sinc
 /* ---------- goals ----------
    A goal is a target the log can measure: a weight on a lift, a club tier, a body weight, workouts per week for a stretch, a run,
    total miles, or drinks under a number per week. Progress is read from the log; a pace line projects the recent trend. */
-const GOAL_TYPES = [['lift', 'Lift a weight'], ['club', 'Join a club'], ['bw', 'Body weight'], ['freq', 'Workouts a week'], ['run', 'Run a distance'], ['race', 'Race a distance'], ['miles', 'Total distance'], ['drinks', 'Drinks a week']];
+const GOAL_TYPES = [['lift', 'Lift a weight'], ['club', 'Join a club'], ['bw', 'Body weight'], ['freq', 'Workouts a week'], ['run', 'Run a distance'], ['race', 'Race a distance'], ['hyrox', 'Hyrox finish time'], ['miles', 'Total distance'], ['drinks', 'Drinks a week']];
 const GOAL_BY = [['', 'No date'], ['4', '4 weeks'], ['8', '8 weeks'], ['12', '12 weeks'], ['26', '6 months'], ['52', 'A year']];
 const RUN_DISTANCES = [[3.1, '5K'], [6.2, '10K'], [9.3, '15K'], [13.1, 'Half marathon'], [26.2, 'Marathon']];
 const MILE_TOTALS = [25, 50, 100, 250, 500, 1000];
@@ -2019,6 +2025,7 @@ function newGoal(type){
   else if (type === 'run') { g.mi = 3.1; }
   else if (type === 'miles') { g.mi = 100; }
   else if (type === 'drinks') { g.max = drinksWeekly(); g.weeks = 4; }
+  else if (type === 'hyrox') { const best = hyroxBestFull(); g.target = best ? Math.max(1800, Math.round(best.hyrox.total * 0.95 / 60) * 60) : 90 * 60; }
   else if (type === 'race') { const p = program(); g.dist = p ? p.dist : 13.1; g.date = p ? p.date : keyOf(addDays(new Date(), 7 * 16)); g.target = p && p.zones ? Math.round(p.zones.race[p.dist] * p.dist) : 0; g.by = g.date; }
   return g;
 }
@@ -2030,6 +2037,7 @@ function goalTitle(g){
   if (g.type === 'freq') return g.n + ' workout' + (g.n === 1 ? '' : 's') + ' a week for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
   if (g.type === 'run') { const d = RUN_DISTANCES.find(x => Math.abs(x[0] - g.mi) < 0.05); return 'Run ' + (d ? d[1] : dispD(g.mi) + ' ' + dUnit()); }
   if (g.type === 'miles') return dispD(g.mi) + ' ' + dUnit() + ' of cardio';
+  if (g.type === 'hyrox') return 'Hyrox under ' + hms(g.target);
   if (g.type === 'race') return (RACES.find(x => x[0] === g.dist) || [0, dispD(g.dist) + ' ' + dUnit()])[1] + ' on ' + fmtShort(g.date) + (g.target ? ' in ' + hms(g.target) : '');
   if (g.type === 'drinks') return (g.max ? g.max + ' drink' + (g.max === 1 ? '' : 's') + ' a week or fewer' : 'No drinks') + ' for ' + g.weeks + ' week' + (g.weeks === 1 ? '' : 's');
   return 'Goal';
@@ -2108,6 +2116,11 @@ function goalProgress(g){
     r.line = dispD(mi) + ' of ' + dispD(g.mi) + ' ' + dUnit() + ' since ' + fmtShort(g.created);
     const weeks = Math.max(1, (dateOf(today) - dateOf(g.created)) / 604800000), rate = mi / weeks;
     r.pace = paceFrom(g.mi - mi, rate, weeks >= 2 && mi > 0, 'cardio');
+  } else if (g.type === 'hyrox') {
+    const f = hyroxFulls().filter(w => w.date >= g.created), best = f.length ? f.reduce((a, w) => !a || w.hyrox.total < a.hyrox.total ? w : a, null) : null, proj = hyroxProjection();
+    r.value = best ? best.hyrox.total : (proj.sec || 0); r.target = g.target; r.prog = best ? Math.min(1, g.target / best.hyrox.total) : proj.sec ? Math.min(0.95, g.target / proj.sec * 0.9) : 0.02;
+    r.line = best ? 'Best full race since the goal: ' + hms(best.hyrox.total) + ' (' + fmtShort(best.date) + ')' : proj.sec ? 'No full race since the goal · best case from your splits ' + hms(proj.sec) : 'Time a full race or every station to see where you stand';
+    r.pace = best && best.hyrox.total <= g.target ? '' : proj.sec ? (proj.sec <= g.target ? 'Your best splits add up to under the target; stringing them together is the work.' : 'Your best splits add up to ' + hms(proj.sec - g.target) + ' over the target.') : '';
   } else if (g.type === 'race') {
     raceGoalProgress(g, r);
   } else if (g.type === 'drinks') {
@@ -2426,4 +2439,76 @@ function raceGoalProgress(g, r){
   r.line = (days > 0 ? days + ' day' + (days === 1 ? '' : 's') + ' to go' : days === 0 ? 'Race day' : 'Race date has passed; log the race as a run to close it') + (proj ? ' · projected ' + hms(proj.sec) + ' from your ' + dispD(proj.from.mi) + ' ' + dUnit() + ' on ' + fmtShort(proj.from.date) : ' · no run of 2+ ' + dUnit() + ' in 8 weeks to project from');
   r.pace = g.target && proj ? (proj.sec <= g.target ? 'On pace: the projection is ' + hms(g.target - proj.sec) + ' under the target.' : 'The projection is ' + hms(proj.sec - g.target) + ' over the target; tempo and long runs move it most.') : '';
   return r;
+}
+
+/* ---------- Hyrox: the race, its stations and loads, timed sessions, and what they predict ----------
+   A Hyrox is eight 1 km runs, each followed by a station, in a fixed order. Loads depend on the division. A session
+   here is a stopwatch through that sequence (the whole race, either half, or the stations alone) saved as a workout
+   with w.hyrox holding the splits, so history, streaks and the cardio score see it like any other session. */
+const HYROX_DIVS = [['open_m', "Men's Open"], ['open_w', "Women's Open"], ['pro_m', "Men's Pro"], ['pro_w', "Women's Pro"], ['doubles', 'Doubles or Relay']];
+const HYROX_LOADS = {open_m: {push: 152, pull: 103, carry: 24, bag: 20, ball: 6}, open_w: {push: 102, pull: 78, carry: 16, bag: 10, ball: 4}, pro_m: {push: 202, pull: 153, carry: 32, bag: 30, ball: 9}, pro_w: {push: 152, pull: 103, carry: 24, bag: 20, ball: 6}, doubles: {push: 152, pull: 103, carry: 24, bag: 20, ball: 6}};
+const HYROX_STATIONS = [['ski', 'SkiErg', 'skierg'], ['push', 'Sled Push', 'sledpush'], ['pull', 'Sled Pull', 'sledpull'], ['bbj', 'Burpee Broad Jumps', 'bbjump'], ['row', 'Row', 'rower'], ['carry', 'Farmers Carry', 'farmers'], ['lunge', 'Sandbag Lunges', 'sandbaglunge'], ['wb', 'Wall Balls', 'wallball']];
+const HYROX_TYPES = [['full', 'Full race', '8 runs and all 8 stations'], ['half1', 'First half', '4 runs, SkiErg to burpee broad jumps'], ['half2', 'Second half', '4 runs, row to wall balls'], ['stations', 'Stations only', 'the 8 stations, no runs']];
+const hyroxDivision = () => (state.settings.hyrox && state.settings.hyrox.division) || 'open_m';
+function hyroxLoads(div){ return HYROX_LOADS[div || hyroxDivision()] || HYROX_LOADS.open_m; }
+function kgStr(kg){ return isKg() ? kg + ' kg' : Math.round(kg * LB_PER_KG) + ' lb'; }
+function hyroxDet(key, div){
+  const L = hyroxLoads(div);
+  switch (key) {
+    case 'ski': case 'row': return '1,000 m';
+    case 'push': return '50 m · ' + kgStr(L.push) + ' with the sled';
+    case 'pull': return '50 m · ' + kgStr(L.pull) + ' with the sled';
+    case 'bbj': return '80 m';
+    case 'carry': return '200 m · 2 × ' + kgStr(L.carry);
+    case 'lunge': return '100 m · ' + kgStr(L.bag) + ' sandbag';
+    case 'wb': return '100 reps · ' + kgStr(L.ball);
+  }
+  return key.indexOf('run') === 0 ? '1 km' : '';
+}
+function hyroxSeq(type, div){
+  const st = type === 'half1' ? HYROX_STATIONS.slice(0, 4) : type === 'half2' ? HYROX_STATIONS.slice(4) : HYROX_STATIONS, seq = [];
+  st.forEach((s, i) => { const n = type === 'half2' ? i + 5 : i + 1; if (type !== 'stations') seq.push({key: 'run' + n, name: 'Run ' + n, det: '1 km'}); seq.push({key: s[0], name: s[1], det: hyroxDet(s[0], div)}); });
+  return seq;
+}
+function hyroxSessions(){ return state.workouts.filter(w => w.hyrox).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start); }
+function hyroxFulls(){ return hyroxSessions().filter(w => w.hyrox.type === 'full' && w.hyrox.complete); }
+/* Best split per segment key across every session, and the last one. */
+function hyroxBests(){ const best = {}, last = {}; for (const w of hyroxSessions()) for (const s of w.hyrox.splits) { if (!s.sec) continue; if (!best[s.key] || s.sec < best[s.key].sec) best[s.key] = {sec: s.sec, date: w.date}; last[s.key] = {sec: s.sec, date: w.date}; } return {best: best, last: last}; }
+function hyroxRunAvg(w){ const r = w.hyrox.splits.filter(s => s.key.indexOf('run') === 0 && s.sec); return r.length ? r.reduce((n, s) => n + s.sec, 0) / r.length : 0; }
+/* Fresh running pace: the average pace of logged runs of 2+ distance units in the last 8 weeks, in seconds per km. */
+function freshRunPaceKm(){ const since = dayBefore(todayKey(), 56); let mi = 0, sec = 0; for (const w of state.workouts) { if (w.date < since || w.hyrox) continue; for (const en of w.entries) if (RUN_IDS[en.ex]) for (const s of en.sets) if (s.mi >= 2 && s.sec) { mi += s.mi; sec += s.sec; } } return mi ? sec / (mi * KM_PER_MI) : 0; }
+/* Compromised pace: the average 1 km split across sessions with runs, newest sessions weighted by being last. */
+function compromisedPaceKm(){ const ss = hyroxSessions().filter(w => hyroxRunAvg(w)); if (!ss.length) return 0; const recent = ss.slice(-3); return recent.reduce((n, w) => n + hyroxRunAvg(w), 0) / recent.length; }
+/* A best-case finish: the best split of every station plus eight of the best average run split; null until every station has a time. */
+function hyroxProjection(){
+  const b = hyroxBests().best, missing = HYROX_STATIONS.filter(s => !b[s[0]]).map(s => s[1]);
+  let bestRun = 0; for (const w of hyroxSessions()) { const a = hyroxRunAvg(w); if (a && (!bestRun || a < bestRun)) bestRun = a; }
+  if (missing.length || !bestRun) return {sec: 0, missing: missing, needRuns: !bestRun};
+  return {sec: HYROX_STATIONS.reduce((n, s) => n + b[s[0]].sec, 0) + 8 * bestRun, missing: [], bestRun: bestRun};
+}
+function hyroxBestFull(){ const f = hyroxFulls(); if (!f.length) return null; return f.reduce((a, w) => !a || w.hyrox.total < a.hyrox.total ? w : a, null); }
+/* Start a session: the active workout carries the sequence and the stopwatch state. */
+function hyroxStart(type){
+  const div = hyroxDivision(), seq = hyroxSeq(type, div);
+  startWorkout(null, false);
+  const a = state.active; a.name = 'Hyrox · ' + (HYROX_TYPES.find(t => t[0] === type) || HYROX_TYPES[0])[1].toLowerCase(); a.hx = {type: type, division: div, seq: seq, splits: [], segAt: 0};
+  sheet = null; renderModal(); save(); render();
+}
+function hyroxNext(){
+  const a = state.active; if (!a || !a.hx) return; const h = a.hx, el = elapsedSec(a), k = h.splits.length; if (k >= h.seq.length) return;
+  h.splits.push({key: h.seq[k].key, sec: Math.max(1, Math.round(el - h.segAt))}); h.segAt = el;
+  save(); render();
+  if (h.splits.length >= h.seq.length) { toast('All segments in. Finish to save it.'); }
+}
+function hyroxUndo(){ const a = state.active; if (!a || !a.hx || !a.hx.splits.length) return; const s = a.hx.splits.pop(); a.hx.segAt = Math.max(0, a.hx.segAt - s.sec); save(); render(); }
+/* Called by finish(): the session becomes one cardio entry plus the splits. */
+function hyroxFinishData(a){
+  const h = a.hx, total = h.splits.reduce((n, s) => n + s.sec, 0), complete = h.splits.length >= h.seq.length;
+  return {entry: {ex: 'hyrox', sets: [{sec: Math.max(1, total || Math.round(elapsedSec(a))), t: Date.now()}]}, meta: {type: h.type, division: h.division, splits: h.splits.slice(), total: total || Math.round(elapsedSec(a)), complete: complete}};
+}
+/* A race done elsewhere, by hand: a finished full race with a total and no splits, or with the eight station times when known. */
+function hyroxLogPast(d){
+  const w = {id: uid(), date: d.date, start: dateOf(d.date).getTime() + 9 * 3600000, end: dateOf(d.date).getTime() + 9 * 3600000 + d.total * 1000, routine: null, name: 'Hyrox · race', prs: [], pausedTotal: 0, light: false, order: [{ex: 'hyrox'}],
+    entries: [{ex: 'hyrox', sets: [{sec: d.total, t: dateOf(d.date).getTime() + 9 * 3600000}]}], hyrox: {type: 'full', division: d.division, splits: d.splits || [], total: d.total, complete: true, manual: true}};
+  state.workouts.push(w); state.workouts.sort((a, b) => a.start - b.start); save(); return w;
 }

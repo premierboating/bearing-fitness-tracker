@@ -34,6 +34,9 @@ The countdown, the exercise you are on and your next target sit on the lock scre
 CARDIO AND RECOVERY
 Runs, walks, rides, rowing and more, logged by time and distance. Sauna, cold tub and hot tub tracked next to your workouts.
 
+HYROX
+Pick your division and run the race on the stopwatch: eight 1 km runs and the eight stations in order, every split saved. See your best time per station, how much the runs slow between stations, and the finish your best splits add up to. Badges at sub-90, sub-75 and sub-60.
+
 RACE PLANS
 Training for a 5K, 10K, half or marathon? Give it the date, your mileage and a recent time and it writes the weeks: easy days, tempo, intervals and a long run that grows at a sane rate, with paces from your own result and a reason beside every run. Today shows the run, the plan ticks it off, and a race goal counts down with a projected finish.
 
@@ -60,7 +63,7 @@ Everything works offline on your phone. Add a free account to sync between devic
 
 ## Keywords [100]
 
-workout,log,strength,lifting,gym,coach,running,marathon,rest timer,one rep max,macros,routine,tracker
+workout,strength,lifting,gym,coach,running,marathon,hyrox,rest timer,one rep max,macros,routine,tracker
 
 ## What's new (first version)
 

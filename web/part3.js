@@ -359,8 +359,8 @@ function renderWorkout(){
   const restLine = a.pausedAt ? 'Paused' : (t ? (left > 0 ? 'Rest ' + mmss(left) : 'Rest done') : '');
   return '<div class="whead"><button class="btn sm ghost" data-act="leave">‹ Today</button><div style="text-align:center"><div class="eyebrow">' + esc(a.name) + '</div><div class="elapsed num" id="elapsed">' + hms(elapsedSec(a)) + '</div><div class="tiny num" id="hrest" style="color:var(--accent);min-height:15px">' + restLine + '</div></div><div class="row" style="gap:6px"><button class="btn sm ghost" data-act="pause" aria-label="' + (a.pausedAt ? 'Resume' : 'Pause') + '">' + (a.pausedAt ? 'Resume' : 'Pause') + '</button><button class="btn sm good" data-act="finish">Finish</button></div></div>' +
     lightRow(a) +
-    (a.entries.length ? '<div class="between" style="margin-bottom:10px"><div class="dots">' + dots + '</div><div class="tiny muted">' + (a.idx + 1) + ' of ' + a.entries.length + '</div></div>' : '') +
-    '<div class="stack">' + (body || '<div class="card empty">Add an exercise to get going.</div>') + '<button class="btn secondary ghost" data-act="add-ex">+ Add exercise</button></div>';
+    (a.hx ? '<div class="stack">' + hyroxScreen(a) + '</div>' : (a.entries.length ? '<div class="between" style="margin-bottom:10px"><div class="dots">' + dots + '</div><div class="tiny muted">' + (a.idx + 1) + ' of ' + a.entries.length + '</div></div>' : '') +
+    '<div class="stack">' + (body || '<div class="card empty">Add an exercise to get going.</div>') + '<button class="btn secondary ghost" data-act="add-ex">+ Add exercise</button></div>');
 }
 function lightRow(a){
   return '<div class="lightrow' + (a.light ? ' on' : '') + '">' + (a.light ? '<span><b>Light day</b> · 85%, nothing counts against the plan</span><button class="btn link small" data-act="light-toggle">Back to normal</button>' : '<span class="muted">Feeling off?</span><button class="btn link small" data-act="light-toggle">Make it a light day</button>') + '</div>';
@@ -684,7 +684,7 @@ function renderProgress(){
   const freq = {}; for (const w of state.workouts) for (const en of w.entries) if (en.sets.length) freq[en.ex] = (freq[en.ex] || 0) + 1;
   const exIds = Object.keys(freq).filter(id => freq[id] >= 2).sort((a, b) => ((ex(a).type === 'cardio') - (ex(b).type === 'cardio')) || (freq[b] - freq[a]));
   let sel = state.ui.progEx; if (!sel || exIds.indexOf(sel) < 0) sel = exIds[0] || null;
-  return header(streak ? streak + '-week streak' : 'Progress') + '<div class="stack">' + (scoreOn() ? scoreCard() : (liftOn() ? standardsCard(true) : '')) + goalsCard() + (liftOn() ? clubCard() : '') + achievementsCard() + picksCard() +
+  return header(streak ? streak + '-week streak' : 'Progress') + '<div class="stack">' + (scoreOn() ? scoreCard() : (liftOn() ? standardsCard(true) : '')) + goalsCard() + (liftOn() ? clubCard() : '') + achievementsCard() + hyroxCard() + picksCard() +
     '<div class="tiles">' + tile(weekW.length, 'This week', 'of ' + weeklyTarget() + (goalDays() ? ' goal' : ' planned')) + tile(streak, 'Week streak', streak ? 'weeks in a row with a workout' : 'log a workout to start one') +
       (liftOn() ? tile(fmtVol(vol), 'Lifted this week', wUnit() + ' total') + tile(prs30, 'PRs', 'last 30 days') + tile(keptPct === null ? 'n/a' : keptPct + '%', 'Targets kept', keptPct === null ? 'no targets logged yet' : 'sets done at the suggested weight, 30 days')
         : tile(Math.round(weekW.reduce((n, w) => n + cardioOf(w).sec, 0) / 60), 'Cardio this week', 'minutes') + tile(dispD(weekW.reduce((n, w) => n + cardioOf(w).mi, 0)), 'Distance this week', dUnit()) + tile(Math.round(cardioScore(todayKey()).weekly).toLocaleString('en-US'), 'Cardio load', 'MET-min a week, 4-week average')) +
@@ -804,7 +804,7 @@ function renderPlan(){
       '<button class="x" data-act="cycle-move" data-k="' + k + '" data-d="-1" aria-label="Move up"' + (k ? '' : ' disabled style="opacity:.3"') + '>↑</button><button class="x" data-act="cycle-move" data-k="' + k + '" data-d="1" aria-label="Move down"' + (k < c.seq.length - 1 ? '' : ' disabled style="opacity:.3"') + '>↓</button><button class="x" data-act="cycle-del" data-k="' + k + '" aria-label="Remove day ' + (k + 1) + '">×</button></div>').join('') +
     '<div class="row" style="margin-top:4px"><select class="sm" data-cycle-add="1" aria-label="Add a day"><option value="">Add a day…</option><option value="rest">Rest day</option>' + state.routines.map(r => '<option value="' + r.id + '">' + esc(r.name) + '</option>').join('') + '</select></div>' +
     (c.seq.length ? '<div class="row" style="margin-top:8px"><span class="grow" style="font-weight:600">Today is</span><select class="sm" data-cycle-today="1" style="width:176px" aria-label="Which day today is">' + c.seq.map((s, k) => '<option value="' + k + '"' + (k === todayIdx ? ' selected' : '') + '>Day ' + (k + 1) + ' · ' + stepName(s) + '</option>').join('') + '</select></div>' : '<div class="tiny muted" style="margin-top:6px">Add your routines and rest days in the order you want them.</div>') + '</div>';
-  return header('Plan') + '<div class="stack">' + raceCard() +
+  return header('Plan') + '<div class="stack">' + raceCard() + hyroxPlanCard() +
     '<div class="card"><div class="card-head"><div><div class="h3">' + (order ? 'Repeating order' : 'Weekly plan') + '</div><div class="tiny muted">' + (order && c.seq.length ? c.seq.filter(s => s.some(id => routine(id))).length + ' training in every ' + c.seq.length + ' days, about ' + plannedPerWeek() + ' a week' : plannedPerWeek() + ' training day' + (plannedPerWeek() === 1 ? '' : 's') + ' on the plan') + '</div></div></div>' + modeChips +
       '<div class="row" style="margin-bottom:12px"><span class="grow" style="font-weight:600">Goal</span><select class="sm" data-set="goalDays" style="width:176px" aria-label="Workout days a week goal"><option value="0"' + (goalDays() ? '' : ' selected') + '>Follow the plan</option>' + [1, 2, 3, 4, 5, 6, 7].map(n => '<option value="' + n + '"' + (goalDays() === n ? ' selected' : '') + '>' + n + ' day' + (n === 1 ? '' : 's') + ' a week</option>').join('') + '</select></div><div class="stack" style="gap:8px">' +
       (order ? orderBody : [1, 2, 3, 4, 5, 6, 0].map(d => { const rs = dayPlan(d), rest = state.routines.filter(r => rs.indexOf(r) < 0); return '<div class="row" style="align-items:flex-start"><span style="width:92px;font-weight:600;padding-top:8px">' + DAYS_LONG[d] + '</span><div class="grow row wrap" style="gap:6px">' + rs.map(r => '<span class="chip on" style="gap:8px">' + esc(r.name) + '<button class="x" data-act="plan-remove" data-d="' + d + '" data-rid="' + r.id + '" aria-label="Remove ' + esc(r.name) + '" style="margin:-4px -8px -4px 0">×</button></span>').join('') + (rest.length ? '<select class="sm" data-plan-add="' + d + '" aria-label="Add a routine on ' + DAYS_LONG[d] + '" style="width:' + (rs.length ? 96 : 160) + 'px"><option value="">' + (rs.length ? '+ Add' : 'Rest') + '</option>' + rest.map(r => '<option value="' + r.id + '">' + esc(r.name) + '</option>').join('') + '</select>' : (rs.length ? '' : '<span class="small muted" style="padding-top:8px">Rest</span>')) + '</div></div>'; }).join('')) + '</div><div class="tiny muted" style="margin-top:10px">A day can hold more than one routine, for example lifting in the morning and a run at night.</div></div>' +
@@ -956,6 +956,10 @@ function goalSheet(){
     fields = '<label>Distance<select class="sm" data-goal="mi">' + RUN_DISTANCES.map(x => '<option value="' + x[0] + '"' + sel(x[0], d.mi) + '>' + x[1] + ' (' + dispD(x[0]) + ' ' + dUnit() + ')</option>').join('') + '</select></label><div class="tiny muted">One run of at least that distance, logged as a run.</div>';
   } else if (d.type === 'miles') {
     fields = '<label>Total<select class="sm" data-goal="mi">' + MILE_TOTALS.map(m => '<option value="' + m + '"' + sel(m, d.mi) + '>' + dispD(m) + ' ' + dUnit() + '</option>').join('') + '</select></label><div class="tiny muted">All cardio distance from today on: runs, walks, rides, rows, anything with a distance.</div>';
+  } else if (d.type === 'hyrox') {
+    const th = Math.floor((d.target || 0) / 3600), tm = Math.floor((d.target || 0) % 3600 / 60), ts = (d.target || 0) % 60, best = hyroxBestFull(), proj = hyroxProjection();
+    fields = '<div class="row" style="gap:6px;margin-top:8px;align-items:center;grid-column:1 / -1"><span class="small grow">Finish under</span><select class="sm" data-goal="th" aria-label="Hours" style="width:72px">' + nums(0, 3, th) + '</select><span class="muted">:</span><select class="sm" data-goal="tm" aria-label="Minutes" style="width:72px">' + nums(0, 59, tm).replace(/>(\d)</g, '>0$1<') + '</select><span class="muted">:</span><select class="sm" data-goal="ts" aria-label="Seconds" style="width:72px">' + nums(0, 59, ts).replace(/>(\d)</g, '>0$1<') + '</select></div>' +
+      '<div class="tiny muted" style="grid-column:1 / -1">' + (best ? 'Best full race so far ' + hms(best.hyrox.total) + '.' : proj.sec ? 'Best case from your splits ' + hms(proj.sec) + '.' : 'Time a full race, or every station, and this fills in.') + ' A full race under the time, timed in the app or logged as a past race, closes it.</div>';
   } else if (d.type === 'race') {
     const th = Math.floor((d.target || 0) / 3600), tm = Math.floor((d.target || 0) % 3600 / 60), ts = (d.target || 0) % 60, proj = raceProjection(d.dist);
     fields = '<label>Race<select class="sm" data-goal="dist">' + RACES.map(x => '<option value="' + x[0] + '"' + sel(x[0], d.dist) + '>' + x[1] + '</option>').join('') + '</select></label><label>Race date<input class="sm" type="date" data-goal="date" value="' + esc(d.date || '') + '"></label>' +
@@ -969,7 +973,7 @@ function goalSheet(){
   const p = sheet.id ? goalProgress(d) : null;
   return '<div class="between"><div class="h2">' + (sheet.id ? 'Edit goal' : 'New goal') + '</div><button class="btn sm ghost" data-act="close">Cancel</button></div>' +
     '<div class="opts goalopts" style="margin:12px 0 4px"><label>Goal<select class="sm" data-goal="type">' + opt(GOAL_TYPES, d.type) + '</select></label>' + fields +
-    (d.type === 'freq' || d.type === 'drinks' || d.type === 'race' ? '' : '<label>By<select class="sm" data-goal="by">' + keepBy + byOpts + '</select></label>') + '</div>' +
+    (d.type === 'freq' || d.type === 'drinks' || d.type === 'race' || d.type === 'hyrox' ? '' : '<label>By<select class="sm" data-goal="by">' + keepBy + byOpts + '</select></label>') + '</div>' +
     (p ? '<div class="small" style="margin:8px 0 4px">' + esc(p.line) + (p.pace ? '<br><span class="muted">' + esc(p.pace) + '</span>' : '') + '</div>' : '') +
     '<div class="row" style="gap:8px;margin-top:14px"><button class="btn primary grow" data-act="goal-save">' + (sheet.id ? 'Save' : 'Add goal') + '</button>' + (sheet.id ? '<button class="btn ghost" data-act="goal-remove">Remove</button>' : '') + '</div>';
 }
@@ -1606,6 +1610,45 @@ function raceSave(){
   if (!goalsList().some(g => g.type === 'race' && !g.done)) { const g = newGoal('race'); g.dist = p.dist; g.date = p.date; g.target = p.zones ? Math.round(p.zones.race[p.dist] * p.dist) : 0; g.by = p.date; state.goals.push(g); }
   closeSheet(); save(); render(); toast('Plan set: ' + p.weeks + ' weeks to the ' + p.name.toLowerCase());
 }
+/* ---------- Hyrox: the Plan card, the session screen, the Progress card, a past race by hand ---------- */
+function hyroxPlanCard(){
+  if (!cardioOn()) return '';
+  const div = hyroxDivision(), L = hyroxLoads(div), n = hyroxSessions().length;
+  return '<div class="card"><div class="card-head"><div><div class="h3">Hyrox</div><div class="tiny muted">' + (n ? n + ' session' + (n === 1 ? '' : 's') + ' logged. ' : '') + 'Eight 1 km runs, a station after each. The stopwatch times every segment.</div></div></div>' +
+    '<div class="row" style="margin-bottom:10px"><span class="grow" style="font-weight:600">Division</span><select class="sm" data-hx="division" style="width:176px" aria-label="Division">' + HYROX_DIVS.map(d => '<option value="' + d[0] + '"' + (d[0] === div ? ' selected' : '') + '>' + d[1] + '</option>').join('') + '</select></div>' +
+    '<div class="tiny muted" style="margin-bottom:10px">Sled push ' + kgStr(L.push) + ', sled pull ' + kgStr(L.pull) + ', farmers carry 2 × ' + kgStr(L.carry) + ', sandbag ' + kgStr(L.bag) + ', wall ball ' + kgStr(L.ball) + ' × 100.</div>' +
+    '<div class="row wrap" style="gap:6px">' + HYROX_TYPES.map(t => '<button class="btn sm' + (t[0] === 'full' ? '' : ' ghost') + '" data-act="hx-start" data-type="' + t[0] + '">' + t[1] + '</button>').join('') + '<button class="btn sm ghost" data-act="hx-past">Log a past race</button></div></div>';
+}
+function hyroxScreen(a){
+  const h = a.hx, k = h.splits.length, cur = h.seq[k], nxt = h.seq[k + 1], el = elapsedSec(a), segEl = Math.max(0, el - h.segAt), done = k >= h.seq.length;
+  const rows = h.seq.map((s, i) => { const sp = h.splits[i]; return '<div class="between small' + (sp ? '' : i === k ? '' : ' muted') + '" style="padding:6px 0;border-top:1px solid var(--border)"><span>' + (sp ? '✓ ' : i === k ? '▶ ' : '') + esc(s.name) + ' <span class="muted">· ' + esc(s.det) + '</span></span><span class="num">' + (sp ? mmss(sp.sec) : i === k && !done ? '<span id="hxseg">' + mmss(segEl) + '</span>' : '') + '</span></div>'; }).join('');
+  return '<div class="card focus"><div class="eyebrow">' + (done ? 'All segments in' : 'Segment ' + (k + 1) + ' of ' + h.seq.length) + '</div>' +
+    (done ? '<div class="h2" style="margin:4px 0 10px">Done</div><div class="small muted" style="margin-bottom:12px">Total ' + hms(h.splits.reduce((n, s) => n + s.sec, 0)) + '. Finish to save it.</div>'
+      : '<div class="h2" style="margin:4px 0 2px">' + esc(cur.name) + '</div><div class="small muted" style="margin-bottom:10px">' + esc(cur.det) + (nxt ? ' · next ' + esc(nxt.name) : ' · last one') + '</div>' +
+        '<div class="row" style="gap:8px"><button class="btn primary grow" data-act="hx-next">' + (nxt ? 'Next: ' + esc(nxt.name) : 'Done with ' + esc(cur.name)) + '</button>' + (k ? '<button class="btn ghost" data-act="hx-undo" aria-label="Undo the last split">Undo</button>' : '') + '</div>') +
+    '</div><div class="card"><div class="eyebrow" style="margin-bottom:4px">Splits</div>' + rows + '</div>';
+}
+function hyroxPastSheet(){
+  const d = sheet.draft, sel = (v, cur) => String(v) === String(cur) ? ' selected' : '';
+  const nums = (from, to, cur, pad2) => Array.from({length: to - from + 1}, (_, k) => k + from).map(v => '<option value="' + v + '"' + sel(v, cur) + '>' + (pad2 ? pad(v) : v) + '</option>').join('');
+  const h = Math.floor(d.total / 3600), m = Math.floor(d.total % 3600 / 60), s = d.total % 60;
+  return '<div class="between"><div class="h2">Log a past Hyrox</div><button class="btn sm ghost" data-act="close">Cancel</button></div>' +
+    '<p class="small muted" style="margin:6px 0 10px">A full race you did before Bearing timed it. The total is enough; station splits can wait for the next one.</p>' +
+    '<div class="opts goalopts"><label>Date<input class="sm" type="date" data-hxp="date" value="' + esc(d.date) + '" max="' + todayKey() + '"></label><label>Division<select class="sm" data-hxp="division">' + HYROX_DIVS.map(x => '<option value="' + x[0] + '"' + sel(x[0], d.division) + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
+    '<div class="row" style="gap:6px;margin-top:4px;align-items:center"><span class="small grow">Finish time</span><select class="sm" data-hxp="h" aria-label="Hours" style="width:72px">' + nums(0, 4, h) + '</select><span class="muted">:</span><select class="sm" data-hxp="m" aria-label="Minutes" style="width:72px">' + nums(0, 59, m, true) + '</select><span class="muted">:</span><select class="sm" data-hxp="s" aria-label="Seconds" style="width:72px">' + nums(0, 59, s, true) + '</select></div>' +
+    '<button class="btn primary" style="margin-top:14px" data-act="hx-past-save"' + (d.total ? '' : ' disabled') + '>Save the race</button>';
+}
+function hyroxCard(){
+  const ss = hyroxSessions(); if (!cardioOn() || !ss.length) return '';
+  const best = hyroxBestFull(), last = ss[ss.length - 1], proj = hyroxProjection(), b = hyroxBests(), comp = compromisedPaceKm(), fresh = freshRunPaceKm();
+  const paceKm = s => s ? mmss(s) + ' /km' : '';
+  const table = HYROX_STATIONS.map(s => '<tr><td>' + esc(s[1]) + '</td><td class="num">' + (b.best[s[0]] ? mmss(b.best[s[0]].sec) : '<span class="faint">–</span>') + '</td><td class="num">' + (b.last[s[0]] ? mmss(b.last[s[0]].sec) : '<span class="faint">–</span>') + '</td></tr>').join('');
+  return '<div class="card"><div class="card-head"><div><div class="h3">Hyrox</div><div class="tiny muted">' + (best ? 'Best full race ' + hms(best.hyrox.total) + ' (' + fmtShort(best.date) + ')' : 'No full race yet') + ' · last session ' + relDay(last.date) + (last.hyrox.complete ? '' : ', unfinished') + '</div></div><button class="btn sm ghost" data-act="hx-open">Train</button></div>' +
+    '<div class="tiles" style="margin:0 0 10px"><div class="tile"><div class="k">Best case</div><div class="v">' + (proj.sec ? hms(proj.sec) : 'n/a') + '</div><div class="sub">' + (proj.sec ? 'best split of every station plus 8 of your best run' : proj.needRuns ? 'needs a session with runs' : 'missing: ' + esc(proj.missing.slice(0, 2).join(', ')) + (proj.missing.length > 2 ? ' +' + (proj.missing.length - 2) : '')) + '</div></div>' +
+    '<div class="tile"><div class="k">Run split</div><div class="v">' + (comp ? mmss(comp) : 'n/a') + '</div><div class="sub">' + (comp && fresh ? 'per km between stations, ' + (comp > fresh ? '+' + mmss(comp - fresh) + ' on your fresh ' + paceKm(fresh) : 'no slower than your fresh pace') : comp ? 'per km between stations' : 'log a session with runs') + '</div></div></div>' +
+    '<table class="goaltable"><thead><tr><th>Station</th><th class="num">Best</th><th class="num">Last</th></tr></thead><tbody>' + table + '</tbody></table>' +
+    (ss.length > 1 ? '<div class="tiny muted" style="margin-top:8px">Totals: ' + ss.slice(-5).map(w => fmtShort(w.date) + ' ' + hms(w.hyrox.total) + (w.hyrox.type === 'full' ? '' : ' (' + (HYROX_TYPES.find(t => t[0] === w.hyrox.type) || [0, w.hyrox.type])[1].toLowerCase() + ')')).join(' · ') + '</div>' : '') + '</div>';
+}
 function renderModal(){
   if (!sheet) { modalEl.innerHTML = ''; return; }
   let inner = '';
@@ -1615,6 +1658,8 @@ function renderModal(){
       (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + newBadgesHTML(w.ach) + goalsReachedHTML(w.goalsDone) +
       '<div style="margin-top:12px">' + coachSummaryHTML(w.coach) + '</div>' +
       '<button class="btn primary" style="margin-top:14px" data-act="summary-done">Done</button>' + updateRoutineBlock(w) + '<div class="row" style="margin-top:10px;gap:14px;justify-content:center;flex-wrap:wrap"><button class="btn link small" data-act="share" data-id="' + w.id + '">Share</button><button class="btn link small" data-act="summary" data-id="' + w.id + '">Full summary</button><button class="btn link small" data-act="reopen" data-id="' + w.id + '">Reopen</button><button class="btn link small" data-act="save-routine" data-id="' + w.id + '">' + (w.routine ? 'Save as a new routine' : 'Save as routine') + '</button></div>';
+  } else if (sheet.type === 'hyrox-past') {
+    inner = hyroxPastSheet();
   } else if (sheet.type === 'race-build') {
     inner = raceBuildSheet();
   } else if (sheet.type === 'race-preview') {
@@ -2065,12 +2110,14 @@ function createExercise(){
 }
 function finish(){
   const a = state.active; if (!a) return;
+  let hx = null; if (a.hx) { if (!a.hx.splits.length) { sheet = {type: 'discard'}; renderModal(); return; } hx = hyroxFinishData(a); a.entries = [hx.entry]; }
   if (!a.entries.some(en => en.sets.length)) { sheet = {type: 'discard'}; renderModal(); return; }
   if (a.pausedAt) { a.pausedTotal = (a.pausedTotal || 0) + (Date.now() - a.pausedAt); a.pausedAt = null; }
   const end = a.origEnd && a.date !== todayKey() ? a.origEnd : Date.now();
   const coach = coachSummary(a);
   const w = {id: a.id, date: a.date, start: a.start, end: end, routine: a.routine, pr: a.pr || undefined, name: a.name, prs: [], pausedTotal: a.pausedTotal || 0, coach: coach, light: !!a.light, order: a.entries.map(en => Object.assign({ex: en.ex}, en.target ? {target: en.target} : {}, en.pair ? {pair: true} : {}, en.swapped ? {swapped: en.swapped} : {})),
     entries: a.entries.filter(en => en.sets.length).map(en => Object.assign({ex: en.ex, sets: en.sets.map(s => { const c = Object.assign({}, s); delete c.pr; delete c.prevW; return c; })}, en.pair ? {pair: true} : {}, en.adj ? {adj: en.adj} : {}, en.target ? {target: en.target} : {}, en.swapped ? {swapped: en.swapped} : {}))};
+  if (hx) w.hyrox = hx.meta;
   for (const en of w.entries) { if (ex(en.ex).type !== 'lift' || ex(en.ex).time) continue; const top = topSet(working(en.sets)); if (!top) continue; const b = bestE1rm(en.ex); if (b > 0 && top.v > b + 0.01) w.prs.push({ex: en.ex, w: top.w, r: top.r, e1rm: top.v}); }
   state.workouts.push(w); state.active = null; state.timer = null; keepAwake(false);
   try { w.ach = achievements().fresh; } catch (e) { w.ach = []; }
@@ -2118,6 +2165,7 @@ function syncRestAlert(){
 let liveKey = '';
 function liveLine(a){
   const en = a.entries[a.idx];
+  if (a.hx) { const k = a.hx.splits.length, s = a.hx.seq[k], n = a.hx.seq[k + 1]; return s ? {exercise: s.name, detail: s.det + (n ? ' · next ' + n.name : '')} : {exercise: 'Hyrox done', detail: 'Finish to save it'}; }
   if (!en) return {exercise: a.name, detail: a.entries.length ? 'Pick an exercise' : 'Add an exercise'};
   const e = ex(en.ex), done = counted(en.sets).length, total = en.target.sets || 1, d = en.draft || {};
   if (e.type === 'cardio') return {exercise: e.name, detail: en.sets.length ? 'Logged' : (d.min ? d.min + ' min' : 'Cardio')};
@@ -2277,6 +2325,12 @@ app.addEventListener('click', e => {
     case 'target-open': { const a = state.active, en = a && a.entries[i]; if (!en) break; const r = a.routine ? routine(a.routine) : null, it = r ? r.items.find(x => x.ex === en.ex) : null; sheet = {type: 'target', i: i, toRoutine: false, orig: it ? Object.assign({}, it) : null}; renderModal(); break; }
     case 'achv-open': sheet = {type: 'achv'}; renderModal(); break;
     case 'goal-new': sheet = {type: 'goal', id: null, draft: newGoal('lift')}; renderModal(); break;
+    case 'hx-start': hyroxStart(t.dataset.type); break;
+    case 'hx-next': hyroxNext(); break;
+    case 'hx-undo': hyroxUndo(); break;
+    case 'hx-open': state.ui.view = 'plan'; render(); window.scrollTo(0, 0); break;
+    case 'hx-past': sheet = {type: 'hyrox-past', draft: {date: todayKey(), division: hyroxDivision(), total: 0}}; renderModal(); break;
+    case 'hx-past-save': { const d = sheet.draft; if (!d.total || !d.date) break; hyroxLogPast(d); closeSheet(); try { achievements(); goalsCheck(); } catch (e) {} render(); toast('Race logged: ' + hms(d.total)); break; }
     case 'race-build': sheet = {type: 'race-build', draft: raceDraft(null)}; renderModal(); break;
     case 'race-edit': { const p = program(); sheet = {type: 'race-build', draft: raceDraft(p), edit: true}; renderModal(); break; }
     case 'race-use-best': { const b = bestRecentRun(56); if (b && sheet.draft) { sheet.draft.recentMi = Math.round(b.mi * 10) / 10; sheet.draft.recentSec = Math.round(b.sec); } renderModal(); break; }
@@ -2501,6 +2555,10 @@ app.addEventListener('change', e => {
   if (el.dataset.foodSlot !== undefined && sheet) { sheet.slot = el.value; return; }
   if (el.dataset.foodF !== undefined && sheet && sheet.draft) { sheet.draft[el.dataset.foodF] = el.value; return; }
   if (el.dataset.foodTarget !== undefined) { const k = el.dataset.foodTarget, v = parseInt(el.value, 10); if (!isNaN(v)) { state.settings.food.targets[k] = Math.max(0, v); save(); render(); } return; }
+  if (el.dataset.hx === 'division') { state.settings.hyrox.division = el.value; save(); render(); return; }
+  if (el.dataset.hxp !== undefined && sheet && sheet.type === 'hyrox-past') { const d = sheet.draft, k = el.dataset.hxp;
+    if (k === 'h' || k === 'm' || k === 's') { const hh = k === 'h' ? +el.value : Math.floor(d.total / 3600), mm = k === 'm' ? +el.value : Math.floor(d.total % 3600 / 60), ss = k === 's' ? +el.value : d.total % 60; d.total = hh * 3600 + mm * 60 + ss; const b = $('[data-act="hx-past-save"]'); if (b) b.disabled = !d.total; return; }
+    d[k] = el.value; return; }
   if (el.dataset.race !== undefined && sheet && sheet.type === 'race-build') { const d = sheet.draft, k = el.dataset.race;
     if (k === 'date') d.date = el.value; else if (k === 'h' || k === 'm' || k === 's') { const hh = k === 'h' ? +el.value : Math.floor(d.recentSec / 3600), mm = k === 'm' ? +el.value : Math.floor(d.recentSec % 3600 / 60), ss = k === 's' ? +el.value : d.recentSec % 60; d.recentSec = hh * 3600 + mm * 60 + ss; return; }
     else { d[k] = +el.value; if (k === 'recentMi' && !d.recentMi) d.recentSec = 0; }
@@ -2679,7 +2737,7 @@ app.addEventListener('contextmenu', e => { if (e.target.closest('.stepper')) e.p
 /* ---------- clock ---------- */
 setInterval(() => {
   const a = state.active;
-  if (a) { const el = $('#elapsed'); if (el) el.textContent = hms(elapsedSec(a)); if (state.ui.view === 'workout') tickIntervals(a); }
+  if (a) { const el = $('#elapsed'); if (el) el.textContent = hms(elapsedSec(a)); if (state.ui.view === 'workout') tickIntervals(a); if (a.hx) { const sg = $('#hxseg'); if (sg) sg.textContent = mmss(Math.max(0, elapsedSec(a) - a.hx.segAt)); } }
   if (state.timer) {
     const t = state.timer;
     if (a && a.pausedAt) { const hr = $('#hrest'); if (hr) hr.textContent = 'Paused'; return; }
