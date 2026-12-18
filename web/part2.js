@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '6.2', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '6.3', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -2512,4 +2512,44 @@ function hyroxLogPast(d){
   const w = {id: uid(), date: d.date, start: dateOf(d.date).getTime() + 9 * 3600000, end: dateOf(d.date).getTime() + 9 * 3600000 + d.total * 1000, routine: null, name: 'Hyrox · race', prs: [], pausedTotal: 0, light: false, order: [{ex: 'hyrox'}],
     entries: [{ex: 'hyrox', sets: [{sec: d.total, t: dateOf(d.date).getTime() + 9 * 3600000}]}], hyrox: {type: 'full', division: d.division, splits: d.splits || [], total: d.total, complete: true, manual: true}};
   state.workouts.push(w); state.workouts.sort((a, b) => a.start - b.start); save(); return w;
+}
+
+/* ---------- Circuits: rounds of exercises, AMRAP in a time cap, for time, EMOM ----------
+   Consecutive items of a routine can share a group id (grp); the group's rules live in routine.blocks[grp]:
+   mode rounds (N rounds, rest between), amrap (as many rounds as possible before the cap), fortime (finish the
+   rounds, the clock is the score, optionally with a rep scheme like 21-15-9), or emom (one exercise per minute,
+   cycling). In a workout the block runs on the workout clock; every logged set still belongs to its exercise, so
+   history, volume and PRs keep working, and the block's own result (time, rounds, extra reps) is kept beside them. */
+const BLOCK_MODES = [['rounds', 'Rounds'], ['amrap', 'AMRAP'], ['fortime', 'For time'], ['emom', 'EMOM']];
+const BLOCK_CAPS = [4, 5, 6, 7, 8, 10, 12, 15, 16, 20, 24, 30, 40];
+const BLOCK_RESTS = [0, 30, 45, 60, 90, 120, 180];
+const BLOCK_SCHEMES = [['', 'Same reps every round'], ['21-15-9', '21-15-9'], ['15-12-9', '15-12-9'], ['10-9-8-7-6-5-4-3-2-1', '10 down to 1'], ['1-2-3-4-5-6-7-8-9-10', '1 up to 10'], ['50-40-30-20-10', '50-40-30-20-10']];
+const CIRCUIT_METERS = [[100, '100 m'], [200, '200 m'], [250, '250 m'], [400, '400 m'], [500, '500 m'], [800, '800 m'], [1000, '1,000 m'], [1609.34, '1 mile'], [2000, '2,000 m']];
+function newBlock(mode){ const b = {mode: mode || 'rounds', rounds: 3, cap: 12, rest: 60, scheme: ''}; if (b.mode === 'emom') { b.rounds = 10; b.rest = 0; } return b; }
+function blockIdx(list, id){ const out = []; list.forEach((it, k) => { if (it.grp === id) out.push(k); }); return out; }
+/* A group must be one contiguous run; stragglers lose the group, empty groups go away, and a grouped item is never also a superset. */
+function fixBlocks(list, blocks){
+  blocks = blocks || {};
+  const seen = {};
+  for (let k = 0; k < list.length; k++) { const it = list[k]; if (!it.grp) continue; if (!blocks[it.grp]) { delete it.grp; continue; }
+    if (seen[it.grp] && !(list[k - 1] && list[k - 1].grp === it.grp)) { delete it.grp; continue; } seen[it.grp] = 1; delete it.pair; if (list[k - 1] && list[k - 1].pair) delete list[k - 1].pair; }
+  for (const id in blocks) if (!list.some(it => it.grp === id)) delete blocks[id];
+  return blocks;
+}
+function schemeReps(def){ return def.scheme ? def.scheme.split('-').map(Number).filter(n => n > 0) : null; }
+function blockRounds(def){ const s = def.mode === 'fortime' ? schemeReps(def) : null; return def.mode === 'amrap' ? 0 : s ? s.length : Math.max(1, def.rounds || 1); }
+function blockRepsFor(def, it, round){ const s = schemeReps(def); if (def.mode === 'fortime' && s) return s[Math.min(round, s.length) - 1]; return it.reps || 10; }
+function blockLabel(def, n){
+  const rounds = blockRounds(def);
+  if (def.mode === 'amrap') return 'AMRAP ' + def.cap + ':00';
+  if (def.mode === 'emom') return 'EMOM ' + (rounds * Math.max(1, n || 1)) + ' min';
+  if (def.mode === 'fortime') return 'For time · ' + (def.scheme ? def.scheme : rounds + ' round' + (rounds === 1 ? '' : 's'));
+  return rounds + ' round' + (rounds === 1 ? '' : 's') + (def.rest ? ' · rest ' + mmss(def.rest) : ' · no rest');
+}
+function blockResultLine(b){
+  const r = b.result; if (!r) return '';
+  if (b.mode === 'amrap') return r.rounds + ' round' + (r.rounds === 1 ? '' : 's') + (r.reps ? ' + ' + r.reps + ' reps' : '') + ' in ' + b.cap + ':00';
+  if (b.mode === 'fortime') return (b.scheme || blockRounds(b) + ' rounds') + ' in ' + hms(r.sec);
+  if (b.mode === 'emom') return (r.logged !== undefined ? r.logged + ' of ' + r.total + ' minutes done' : r.rounds + ' rounds') + ', ' + hms(r.sec);
+  return r.rounds + ' round' + (r.rounds === 1 ? '' : 's') + ' in ' + hms(r.sec);
 }

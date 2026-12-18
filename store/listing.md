@@ -23,7 +23,7 @@ Log sets in two taps, follow a coach that adapts to how you actually train, and 
 Bearing is a workout log that thinks ahead. Log a set in two taps and the coach tells you what to lift next time, based on what you actually did rather than a template.
 
 FAST LOGGING
-Weight and reps on big steppers, warm-up sets built for you, plate math and kg conversion right under the numbers. Drop sets and rest-pause run from the same screen with their own timers.
+Weight and reps on big steppers, warm-up sets built for you, plate math and kg conversion right under the numbers. Supersets and circuits: rounds with a rest, AMRAP against the clock, for time with 21-15-9 and the like, EMOM with minute beeps. Drop sets and rest-pause run from the same screen with their own timers.
 
 A COACH WITH REASONS
 Every target comes with a short "why". Beat it and the next target moves up. Miss it and the plan adjusts. Feeling off? Make it a light day with one tap, or tell the coach to hold a weight.
