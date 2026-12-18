@@ -35,14 +35,14 @@ codemagic.yaml       the cloud build pipeline
 python3 web/build_site.py
 ```
 
-That writes `web/setlist.html` (the single-file app), `dist/site/` (the Netlify site) and `www/` (the native copy). Deploy the website by dragging `dist/site` onto the Netlify project, or by zipping it.
+That writes `web/setlist.html` (the single-file app), `dist/site/` (the Netlify site) and `www/` (the native copy). Netlify runs the same command itself on every push to `main` (`netlify.toml`: build `python3 web/build_site.py`, publish `dist/site`), so the website deploys from the repository; dragging `dist/site` onto the project still works as a fallback.
 
 ## Shipping a new app version
 
 1. Bump `APP_VERSION` in `web/part2.js`.
 2. For a store release also bump `MARKETING_VERSION` in `ios/App/App.xcodeproj/project.pbxproj` and `versionName` in `android/app/build.gradle`. Build numbers come from Codemagic automatically.
 3. Run `python3 web/build_site.py` and commit `www/` with the source.
-4. Push to `main`. Codemagic builds the iOS archive, signs it with the App Store Connect key kept in Codemagic, and uploads it to TestFlight. The Android workflow produces a debug APK as a build artifact.
+4. Push to `main`. Netlify builds and publishes the website; Codemagic builds the iOS archive, signs it with the App Store Connect key kept in Codemagic, and uploads it to TestFlight. The Android workflow produces a debug APK as a build artifact.
 
 If a build sits at "Waiting for an available Mac mini M2" for more than about fifteen minutes, the Xcode image it is pinned to in `codemagic.yaml` has a full pool. Each Xcode version has its own pool of Mac minis, and `latest` is the busiest because every default build lands there. Pin a version that has capacity (26.6 as of December 2026) and push; `cancel_previous_builds` drops the waiting build and the new one starts within minutes.
 

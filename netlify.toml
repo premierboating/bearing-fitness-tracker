@@ -1,0 +1,6 @@
+# Netlify builds the website straight from this repository: every push to main runs the build script and publishes
+# dist/site (the same folder the drag-and-drop zip used to carry). Nothing in web/config.json is secret; the sync
+# key is the publishable one that ships inside the app anyway.
+[build]
+  command = "python3 web/build_site.py"
+  publish = "dist/site"
