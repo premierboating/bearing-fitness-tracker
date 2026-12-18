@@ -12,7 +12,7 @@ function setsLabel(sets, time){
   if (ws.size === 1 && !subs) { const w = sets[0].w; return (w ? dispW(w) + ' ' + wUnit() + ' × ' : (time ? '' : 'BW × ')) + sets.map(s => s.r).join(', ') + unit; }
   return sets.map(s => (s.w ? dispW(s.w) : 'BW') + '×' + s.r + unit + (s.sub ? ' + ' + subLabel(s.sub, time) : '')).join(', ');
 }
-function cardioSetLabel(s){ const parts = []; if (s.ivl) { parts.push(mmss(s.sec)); parts.push(ivlLabel(s.ivl) + (s.ivl.done < s.ivl.rounds ? ', ' + s.ivl.done + ' done' : '')); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); return parts.join(' · '); } parts.push(mmss(s.sec)); if (s.speed) parts.push(s.speed + (isKg() ? ' km/h' : ' mph')); if (s.incline) parts.push(s.incline + '%'); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); const p = paceLabel(s.sec, s.mi); if (p && !s.speed) parts.push(p); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); if (s.hr) parts.push(s.hr + ' bpm'); return parts.join(' · '); }
+function cardioSetLabel(s){ const parts = []; if (s.ivl) { parts.push(mmss(s.sec)); parts.push(ivlLabel(s.ivl) + (s.ivl.done < s.ivl.rounds ? ', ' + s.ivl.done + ' done' : '')); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); return parts.join(' · '); } parts.push(mmss(s.sec)); if (s.speed) parts.push(s.speed + (isKg() ? ' km/h' : ' mph')); if (s.incline) parts.push(s.incline + '%'); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); const p = paceLabel(s.sec, s.mi); if (p && !s.speed) parts.push(p); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); if (s.hr) parts.push((s.hrMax ? 'avg ' + s.hr + ', max ' + s.hrMax : s.hr) + ' bpm'); return parts.join(' · '); }
 function durOf(w){ return Math.max(0, (w.end - w.start - (w.pausedTotal || 0)) / 1000); }
 function workoutMeta(w){ const parts = [durLabel(durOf(w))]; const v = volumeOf(w); if (v) parts.push(fmtVol(v) + ' ' + wUnit()); const c = cardioOf(w); if (c.mi) parts.push(dispD(c.mi) + ' ' + dUnit()); return parts.join(' · '); }
 function sumTiles(w){
@@ -156,9 +156,10 @@ function renderToday(){
   }
   const prToday = programRunOn(tk); if (prToday && !state.active && !runDone(prToday) && !done.some(w => w.pr === prToday.id)) main = raceRunCard(prToday) + main;
   if (selDay && selDay !== tk) main = dayCard(selDay);
+  const morning = readinessCard(tk), morningFirst = /class="notice"/.test(morning);
   return '<div class="masthead"><span class="brand" role="img" aria-label="Bearing">' + BRAND.wordmark + '</span></div>' +
     '<div class="topbar"><div><div class="eyebrow">' + fmtLong(tk) + '</div><h1 class="title">' + esc(title) + '</h1></div></div>' +
-    '<div class="stack">' + weeksStrip(ws) + main + recoveryCard(tk) + foodCard(tk) + waterCard(tk) + drinksCard(tk) + installCard() + backupCard() + bwNudge() + metricsTiles() + recentCard() + '</div>';
+    '<div class="stack">' + weeksStrip(ws) + (morning && morningFirst ? morning : '') + main + (morning && !morningFirst ? morning : '') + recoveryCard(tk) + foodCard(tk) + waterCard(tk) + drinksCard(tk) + installCard() + backupCard() + bwNudge() + metricsTiles() + recentCard() + '</div>';
 }
 /* A finished workout becomes a routine: each exercise keeps its set count and the rep range you actually hit. */
 /* Did the workout drift from its routine: exercises added, removed, swapped or reordered? Skipped exercises still count as kept. */
@@ -579,7 +580,7 @@ function renderHistory(){
     if (wk !== lastWeek) { html += '<div class="datehead">' + weekLabel(wk) + '</div>'; lastWeek = wk; }
     const open = state.ui.openHist === w.id, prs = w.prs || [];
     html += '<div class="hist"><button data-act="hist" data-id="' + w.id + '"><div class="grow"><div class="row"><b>' + esc(w.name) + '</b>' + (w.light ? '<span class="pill rest">Light</span>' : '') + (prs.length ? '<span class="pill pr">' + prs.length + ' PR' + (prs.length > 1 ? 's' : '') + '</span>' : '') + '</div><div class="small muted">' + fmtWeekday(w.date) + ' · ' + workoutMeta(w) + '</div></div><span class="muted">' + (open ? '▾' : '▸') + '</span></button>' +
-      (open ? '<div class="body">' + blockLines(w) + w.entries.map(en => { const e = ex(en.ex); const s = e.type === 'cardio' ? en.sets.map(cardioSetLabel).join('; ') : setsLabel(en.sets, e.time); const pr = prs.find(p => p.ex === en.ex); return '<div class="ex"><span>' + esc(e.name) + (pr ? ' <span class="pill pr">PR</span>' : '') + '</span><span class="s">' + s + '</span></div>'; }).join('') +
+      (open ? '<div class="body">' + blockLines(w) + watchLine(w) + w.entries.map(en => { const e = ex(en.ex); const s = e.type === 'cardio' ? en.sets.map(cardioSetLabel).join('; ') : setsLabel(en.sets, e.time); const pr = prs.find(p => p.ex === en.ex); return '<div class="ex"><span>' + esc(e.name) + (pr ? ' <span class="pill pr">PR</span>' : '') + '</span><span class="s">' + s + '</span></div>'; }).join('') +
         '<div class="between" style="margin-top:4px"><span class="tiny faint">' + fmtTime(w.start) + ' to ' + fmtTime(w.end) + '</span><span class="row" style="gap:14px"><button class="btn link small" data-act="share" data-id="' + w.id + '">Share</button><button class="btn link small" data-act="summary" data-id="' + w.id + '">Summary</button><button class="btn link small" data-act="reopen" data-id="' + w.id + '">Reopen</button><button class="btn link danger small" data-act="del-workout" data-id="' + w.id + '">' + (state.ui.confirmDel === w.id ? 'Tap again to delete' : 'Delete') + '</button></span></div></div>' : '') + '</div>';
   }
   return header('History', ws.length + ' workout' + (ws.length === 1 ? '' : 's')) + '<div class="stack" style="gap:8px">' + html + '</div>';
@@ -1688,8 +1689,9 @@ function healthSettings(){
   if (!cardioOn()) return '';
   const h = state.settings.health || {}, on = healthOn();
   if (!NATIVE) return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Apple Health</div><div class="tiny muted">In the phone app, runs and rides recorded on your watch land in the log by themselves.</div></div></div>';
-  return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Apple Health</div><div class="tiny muted">' + (on ? 'Workouts from Health come in when the app opens.' + (h.last ? ' Last check ' + relDay(keyOf(new Date(h.last))) + (h.count ? ', ' + h.count + ' imported so far.' : '.') : '') : 'Off. Turn it on and runs, rides, rows and swims recorded on your watch or other apps land in the log without typing.') + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="health-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div>' +
-    (on ? '<div class="row" style="margin-top:8px;gap:8px"><span class="tiny muted grow">Read only. Lifting stays here; strength workouts in Health are left out so nothing doubles.</span><button class="btn link small" data-act="health-import">Check now</button></div>' : '');
+  return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Apple Health</div><div class="tiny muted">' + (on ? 'Workouts from Health come in when the app opens.' + (h.last ? ' Last check ' + relDay(keyOf(new Date(h.last))) + (h.count ? ', ' + h.count + ' imported so far.' : '.') : '') : 'Off. Turn it on and runs, rides, rows and swims recorded on your watch or other apps land in the log without typing, the heart rate your watch saw during a lifting session sits beside the sets, and resting heart rate and sleep show on Today.') + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="health-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div>' +
+    (on ? '<div class="row" style="margin-top:8px;gap:8px"><span class="tiny muted grow">Read only. Lifting stays here; a strength workout in Health is not added twice, its heart rate and calories just land on the session you logged.</span><button class="btn link small" data-act="health-import">Check now</button></div>' +
+      '<div class="between" style="margin-top:8px;gap:8px"><span class="tiny muted grow">Max heart rate, for the zones (50, 60, 70, 80 and 90 percent of it).' + (h.maxHr ? '' : ' 220 minus your age until you set it.') + '</span><select class="sm" data-hset="maxHr" aria-label="Max heart rate" style="width:96px">' + Array.from({length: 15}, (_, k) => 145 + k * 5).map(v => '<option value="' + v + '"' + (v === maxHrSetting() ? ' selected' : '') + '>' + v + ' bpm</option>').join('') + '</select></div>' : '');
 }
 /* One Health workout to one session, or null when it is not something the log keeps or was already logged. */
 function healthToWorkout(x){
@@ -1699,30 +1701,119 @@ function healthToWorkout(x){
   const date = keyOf(new Date(start)), near = state.workouts.some(w => !w.hk && Math.abs(w.start - start) < 20 * 60000 && w.entries.some(en => ex(en.ex).type === 'cardio'));
   if (near) return null;
   const set = {sec: sec, mi: x.meters ? Math.round(x.meters / 1609.34 * 100) / 100 : 0, t: end};
-  if (x.avgHr) set.hr = Math.round(x.avgHr); if (x.kcal) set.kcal = Math.round(x.kcal);
+  if (x.avgHr) set.hr = Math.round(x.avgHr); if (x.maxHr) set.hrMax = Math.round(x.maxHr); if (x.kcal) set.kcal = Math.round(x.kcal);
   const e = ex(exId);
-  return {id: uid(), date: date, start: start, end: end, routine: null, name: e.name, prs: [], pausedTotal: 0, light: false, order: [{ex: exId}], entries: [{ex: exId, sets: [set]}], hk: x.id, src: x.source || 'Apple Health'};
+  return {id: uid(), date: date, start: start, end: end, routine: null, name: e.name, prs: [], pausedTotal: 0, light: false, order: [{ex: exId}], entries: [{ex: exId, sets: [set]}], hk: x.id, src: x.source || 'Apple Health', watch: watchFrom(x)};
+}
+/* ---- what the watch recorded: heart rate, calories and zones, kept on the session it belongs to ----
+   A Health workout that is not imported as its own session (a strength workout, or a run already logged by hand)
+   still carries the watch's numbers; they attach to the session in the log that overlaps it in time. Zones are
+   50, 60, 70, 80 and 90 percent of max heart rate (set under You, else 220 minus age), from the heart rate samples
+   Health holds, each sample standing for the time until the next one, capped at five minutes. */
+const HR_ZONES = [0.5, 0.6, 0.7, 0.8, 0.9];
+function maxHrSetting(){ const h = state.settings.health || {}; return h.maxHr || (state.profile && state.profile.age ? 220 - state.profile.age : 190); }
+function zonesFrom(hrs, maxHr){
+  if (!hrs || hrs.length < 4) return null;
+  const sec = [0, 0, 0, 0, 0]; let covered = 0;
+  for (let k = 0; k + 1 < hrs.length; k += 2) {
+    const t = hrs[k], bpm = hrs[k + 1], next = k + 3 < hrs.length ? hrs[k + 2] : t + 60, dt = Math.min(300, Math.max(0, next - t));
+    let zi = -1; for (let i = HR_ZONES.length - 1; i >= 0; i--) if (bpm / maxHr >= HR_ZONES[i]) { zi = i; break; }
+    if (zi >= 0) sec[zi] += dt; covered += dt;
+  }
+  return {sec: sec.map(Math.round), covered: Math.round(covered), max: maxHr};
+}
+function watchSource(src){ return !src ? 'your watch' : /^connect$/i.test(src) || /garmin/i.test(src) ? 'Garmin Connect' : src; }
+function watchFrom(x){
+  const out = {id: x.id, src: watchSource(x.source), min: Math.round((x.duration || 0) / 60)};
+  if (x.avgHr) out.hr = Math.round(x.avgHr); if (x.maxHr) out.max = Math.round(x.maxHr); if (x.kcal) out.kcal = Math.round(x.kcal);
+  if (x.hrN) out.n = x.hrN; const z = zonesFrom(x.hrs, maxHrSetting()); if (z) out.zones = z;
+  return out;
+}
+/* The session in the log a Health workout belongs to: not itself from Health, overlapping by at least half of the shorter of the two. */
+function watchTarget(x){
+  const start = Math.round(x.start), end = Math.round(x.end || (x.start + x.duration * 1000));
+  let best = null, bestOv = 0;
+  for (const w of state.workouts) {
+    if (w.hk) continue;
+    const wEnd = w.end || (w.start + 3600000), ov = Math.min(end, wEnd) - Math.max(start, w.start), need = 0.5 * Math.min(end - start, wEnd - w.start);
+    if (ov > 0 && ov >= need && ov > bestOv) { best = w; bestOv = ov; }
+  }
+  return best;
+}
+function watchLine(w){
+  const v = w.watch; if (!v || (!v.hr && !v.kcal)) return '';
+  const bits = []; if (v.hr) bits.push('avg ' + v.hr + (v.max ? ', max ' + v.max : '') + ' bpm'); if (v.kcal) bits.push(v.kcal + ' kcal');
+  let zones = '';
+  if (v.zones && v.zones.covered >= 300) {
+    const sparse = v.n && v.min && v.n < v.min / 2;
+    zones = '<div class="zones" aria-label="Time in heart rate zones">' + v.zones.sec.map((s, i) => s ? '<span class="z z' + (i + 1) + '" style="flex:' + s + '" title="Zone ' + (i + 1) + '"></span>' : '').join('') + '</div>' +
+      '<div class="tiny muted">' + v.zones.sec.map((s, i) => s >= 30 ? 'Z' + (i + 1) + ' ' + Math.round(s / 60) + 'm' : '').filter(Boolean).join(' · ') + ' <span class="faint">of ' + v.zones.max + ' max</span>' + (sparse ? ' · heart rate came every ~' + Math.max(1, Math.round(v.min / v.n)) + ' min, so this is rough' : '') + '</div>';
+  }
+  return '<div class="watchline"><div class="tiny muted">From ' + esc(v.src) + '</div><div class="small">' + bits.join(' · ') + '</div>' + zones + '</div>';
 }
 async function healthImport(manual){
   const B = Plug('Bearing'); if (!B || !healthOn()) return 0;
   const h = state.settings.health; h.seen = h.seen || {};
+  /* 6.5 reads more (max heart rate, samples, resting heart rate, sleep): ask once more, and look again at the workouts that were skipped before. */
+  if (h.v !== 2) { try { await B.health({action: 'request'}); } catch (e) {} for (const k in h.seen) if (h.seen[k] === '-') delete h.seen[k]; h.v = 2; }
   const since = Math.max(h.last ? h.last - 2 * 86400000 : 0, Date.now() - 30 * 86400000);
   let res; try { res = await B.health({action: 'workouts', since: since}); } catch (e) { if (manual) toast('Could not read Health: ' + (e && e.message ? e.message : 'unknown')); return 0; }
-  const list = (res && res.workouts) || []; let n = 0;
-  for (const x of list) { if (!x || !x.id || h.seen[x.id]) continue; const w = healthToWorkout(x); h.seen[x.id] = w ? w.date : '-'; if (!w) continue; state.workouts.push(w); n++; }
+  const list = (res && res.workouts) || []; let n = 0, tagged = 0;
+  for (const x of list) {
+    if (!x || !x.id || h.seen[x.id]) continue;
+    const w = healthToWorkout(x);
+    if (w) { h.seen[x.id] = w.date; state.workouts.push(w); n++; continue; }
+    const target = watchTarget(x), end = Math.round(x.end || (x.start + x.duration * 1000));
+    if (!target && Date.now() - end < 6 * 3600000) continue;   /* its session may not be finished yet; look again next time */
+    if (target && (!target.watch || (x.duration || 0) * 1000 > (target.watch.min || 0) * 60000)) { target.watch = watchFrom(x); tagged++; }
+    h.seen[x.id] = target ? keyOf(new Date(x.start)) : '-';
+  }
   if (n) state.workouts.sort((a, b) => a.start - b.start);
+  try { await healthDaily(B, h); } catch (e) {}
   const cutoff = dayBefore(todayKey(), 120); for (const k in h.seen) if (h.seen[k] !== '-' && h.seen[k] < cutoff) delete h.seen[k];
   h.last = Date.now(); h.count = (h.count || 0) + n; save();
-  if (n) { try { achievements(); goalsCheck(); } catch (e) {} render(); toast(n + ' workout' + (n === 1 ? '' : 's') + ' from Apple Health'); }
-  else if (manual) toast('Nothing new in Health');
+  if (n || tagged) { try { achievements(); goalsCheck(); } catch (e) {} render(); toast((n ? n + ' workout' + (n === 1 ? '' : 's') : '') + (n && tagged ? ' and ' : '') + (tagged ? 'heart rate on ' + tagged + ' session' + (tagged === 1 ? '' : 's') : '') + ' from Apple Health'); }
+  else if (manual) { render(); toast('Nothing new in Health'); }
   return n;
+}
+/* Resting heart rate per day and sleep per night, kept for 60 days for the morning card. */
+async function healthDaily(B, h){
+  const since = Math.max(h.dailyLast ? h.dailyLast - 2 * 86400000 : 0, Date.now() - 21 * 86400000);
+  const res = await B.health({action: 'daily', since: since}); if (!res) return;
+  state.health = Object.assign({rhr: {}, sleep: {}}, state.health || {});
+  for (const r of (res.rhr || [])) if (r && r.date && r.bpm > 20 && r.bpm < 150) state.health.rhr[r.date] = Math.round(r.bpm);
+  for (const s of (res.sleep || [])) if (s && s.date && s.hours > 0 && s.hours < 20) state.health.sleep[s.date] = Math.round(s.hours * 10) / 10;
+  const cutoff = dayBefore(todayKey(), 60); for (const k of ['rhr', 'sleep']) for (const d in state.health[k]) if (d < cutoff) delete state.health[k][d];
+  h.dailyLast = Date.now();
+}
+/* Readiness: this morning's resting heart rate and last night's sleep against the median of your own last two weeks (five days of data at least). */
+function median(a){ const s = a.slice().sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; }
+function readiness(tk){
+  const hh = state.health; if (!hh) return null;
+  const base = map => { const v = []; for (let k = 1; k <= 14; k++) { const x = (map || {})[dayBefore(tk, k)]; if (x) v.push(x); } return v.length >= 5 ? median(v) : 0; };
+  const rhr = (hh.rhr || {})[tk] || 0, sleep = (hh.sleep || {})[tk] || 0;
+  if (!rhr && !sleep) return null;
+  const rhrBase = base(hh.rhr), sleepBase = base(hh.sleep), flags = [];
+  if (rhr && rhrBase && rhr - rhrBase >= 7) flags.push('resting heart rate ' + Math.round(rhr - rhrBase) + ' above your normal ' + Math.round(rhrBase));
+  if (sleep && (sleep < 6 || (sleepBase && sleep <= sleepBase - 1.5))) flags.push('slept ' + sleep + ' h' + (sleepBase ? ', usually ' + sleepBase.toFixed(1) : ''));
+  return {rhr: rhr, sleep: sleep, rhrBase: rhrBase, sleepBase: sleepBase, flags: flags};
+}
+function readinessCard(tk){
+  if (!healthOn()) return ''; const r = readiness(tk); if (!r) return '';
+  const bits = [];
+  if (r.rhr) bits.push('Resting HR <b>' + r.rhr + '</b>' + (r.rhrBase ? ' <span class="muted">· normal ' + Math.round(r.rhrBase) + '</span>' : ''));
+  if (r.sleep) bits.push('Sleep <b>' + r.sleep + ' h</b>' + (r.sleepBase ? ' <span class="muted">· usually ' + r.sleepBase.toFixed(1) + '</span>' : ''));
+  const off = r.flags.length && !state.active && !lightWeekOn() && !workoutsOn(tk).length;   /* once today's session is in, the nudge has nothing to change */
+  return card('<div class="eyebrow">This morning</div><div class="small readiness" style="margin-top:6px">' + bits.join(' &nbsp;·&nbsp; ') + '</div>' +
+    (off ? '<div class="notice" style="margin-top:10px">' + esc(r.flags.join('; ').replace(/^./, c => c.toUpperCase())) + '. A light day fits: everything at 85% and nothing counts against the plan. <button class="btn link small" data-act="easy-open" data-rid="">Take it easy ›</button></div>' : '') +
+    (r.rhrBase || r.sleepBase ? '' : '<div class="tiny muted" style="margin-top:6px">After two weeks this compares each morning with your own normal.</div>'));
 }
 async function healthToggle(){
   const h = state.settings.health = state.settings.health || {on: false, last: 0, seen: {}};
   if (h.on) { h.on = false; save(); render(); return; }
   const B = Plug('Bearing'); if (!B) { toast('Apple Health needs the phone app'); return; }
   try { const st = await B.health({action: 'status'}); if (st && st.available === false) { toast('Health is not available on this device'); return; } await B.health({action: 'request'}); } catch (e) { toast('Health: ' + (e && e.message ? e.message : 'not available')); return; }
-  h.on = true; save(); render(); await healthImport(true);
+  h.on = true; h.v = 2; save(); render(); await healthImport(true);
 }
 /* ---------- Circuits in the routine editor and in a workout ---------- */
 function routineBlocks(r){ if (!r.blocks) r.blocks = {}; fixBlocks(r.items, r.blocks); return r.blocks; }
@@ -1854,7 +1945,7 @@ function renderModal(){
   if (sheet.type === 'summary') {
     const w = state.workouts.find(x => x.id === sheet.id); if (!w) { sheet = null; modalEl.innerHTML = ''; return; }
     inner = '<div class="eyebrow brandrow"><span class="brand">' + BRAND.symbol + '</span>Workout complete</div><div class="h2" style="margin:4px 0 12px">' + esc(w.name) + '</div><div class="sumgrid">' + sumTiles(w) + '</div>' +
-      (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + blockLines(w) + newBadgesHTML(w.ach) + goalsReachedHTML(w.goalsDone) +
+      (w.prs.length ? '<div style="margin-top:12px">' + prLines(w) + '</div>' : '') + blockLines(w) + watchLine(w) + newBadgesHTML(w.ach) + goalsReachedHTML(w.goalsDone) +
       '<div style="margin-top:12px">' + coachSummaryHTML(w.coach) + '</div>' +
       '<button class="btn primary" style="margin-top:14px" data-act="summary-done">Done</button>' + updateRoutineBlock(w) + '<div class="row" style="margin-top:10px;gap:14px;justify-content:center;flex-wrap:wrap"><button class="btn link small" data-act="share" data-id="' + w.id + '">Share</button><button class="btn link small" data-act="summary" data-id="' + w.id + '">Full summary</button><button class="btn link small" data-act="reopen" data-id="' + w.id + '">Reopen</button><button class="btn link small" data-act="save-routine" data-id="' + w.id + '">' + (w.routine ? 'Save as a new routine' : 'Save as routine') + '</button></div>';
   } else if (sheet.type === 'hyrox-past') {
@@ -2033,7 +2124,7 @@ function summaryHTML(w){
   const c = cardioOf(w), v = volumeOf(w);
   return '<div><div class="eyebrow">' + fmtLong(w.date) + ' · ' + fmtTime(w.start) + '</div><div class="h2" style="margin:4px 0 10px">' + esc(w.name) + (w.light ? ' <span class="pill rest" style="vertical-align:middle">Light day</span>' : '') + '</div>' +
     '<div class="tiny muted" style="margin-bottom:10px">' + durLabel(durOf(w)) + (setsOf(w) ? ' · ' + setsOf(w) + ' working sets · ' + fmtVol(v) + ' ' + wUnit() + ' lifted' : '') + (c.sec ? ' · ' + mmss(c.sec) + ' cardio' + (c.mi ? ', ' + dispD(c.mi) + ' ' + dUnit() : '') : '') + '</div>' +
-    '<table class="sumtable">' + rows + '</table>' + ((w.prs || []).length ? '<div class="small" style="margin-top:10px">' + w.prs.map(p => 'PR: ' + esc(ex(p.ex).name) + ' ' + dispW(p.w) + ' × ' + p.r + ' (est. 1RM ' + dispW(Math.round(p.e1rm)) + ')').join('<br>') + '</div>' : '') + '</div>';
+    '<table class="sumtable">' + rows + '</table>' + watchLine(w) + ((w.prs || []).length ? '<div class="small" style="margin-top:10px">' + w.prs.map(p => 'PR: ' + esc(ex(p.ex).name) + ' ' + dispW(p.w) + ' × ' + p.r + ' (est. 1RM ' + dispW(Math.round(p.e1rm)) + ')').join('<br>') + '</div>' : '') + '</div>';
 }
 /* ---------- sharing: a text for messages, a card image for posts ---------- */
 const TECH_SHORT = {drop: 'drop', half: 'half', restpause: 'rest-pause', cluster: 'cluster', myo: 'myo', partials: 'partials', other: 'extra'};
@@ -2774,6 +2865,7 @@ app.addEventListener('change', e => {
   if (el.dataset.impBlk !== undefined && imp && imp.program) { const p = el.dataset.impBlk.split(':'), d = imp.program.days[+p[0]], b = d && d.blocks && d.blocks[p[1]]; if (!b) return; blockSet(b, p[2], el.value); renderModal(); return; }
   if (el.dataset.blkW !== undefined || el.dataset.blkR !== undefined) { const a = state.active, en = a && a.entries[+(el.dataset.blkW !== undefined ? el.dataset.blkW : el.dataset.blkR)]; if (!en) return; const v = parseFloat(el.value); if (isNaN(v)) return; if (el.dataset.blkW !== undefined) en.draft.w = Math.max(0, toLb(v)); else en.draft.r = Math.max(0, Math.round(v)); save(); return; }
   if (el.dataset.hx === 'division') { state.settings.hyrox.division = el.value; save(); render(); return; }
+  if (el.dataset.hset === 'maxHr') { state.settings.health.maxHr = +el.value; save(); render(); return; }
   if (el.dataset.hxp !== undefined && sheet && sheet.type === 'hyrox-past') { const d = sheet.draft, k = el.dataset.hxp;
     if (k === 'h' || k === 'm' || k === 's') { const hh = k === 'h' ? +el.value : Math.floor(d.total / 3600), mm = k === 'm' ? +el.value : Math.floor(d.total % 3600 / 60), ss = k === 's' ? +el.value : d.total % 60; d.total = hh * 3600 + mm * 60 + ss; const b = $('[data-act="hx-past-save"]'); if (b) b.disabled = !d.total; return; }
     d[k] = el.value; return; }
@@ -3087,6 +3179,7 @@ function mergeStates(local, remote){
   if (local.program && (!out.program || (local.program.updated || 0) > (out.program.updated || 0))) out.program = local.program;
   out.goals = out.goals || []; for (const g of (local.goals || [])) { const i = out.goals.findIndex(x => x.id === g.id); if (i < 0) out.goals.push(g); else if ((g.updated || 0) > (out.goals[i].updated || 0)) out.goals[i] = g; }
   if (local.since && (!out.since || local.since < out.since)) out.since = local.since;
+  out.health = Object.assign({rhr: {}, sleep: {}}, out.health || {}); for (const k of ['rhr', 'sleep']) for (const d in ((local.health || {})[k] || {})) if (out.health[k][d] === undefined) out.health[k][d] = local.health[k][d];
   out.ach = Object.assign({earned: {}}, out.ach || {}); const le = (local.ach || {}).earned || {}; for (const id in le) if (!out.ach.earned[id] || le[id] < out.ach.earned[id]) out.ach.earned[id] = le[id]; if (!out.ach.init && local.ach && local.ach.init) out.ach.init = local.ach.init;
   return out;
 }

@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '6.4', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '6.5', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -982,7 +982,7 @@ function fresh(withSample){
     profile: withSample ? {sex: 'm', age: 35, bw: 180, height: 70, activity: 'mod', goal: 'gain', level: 'consistent'} : {sex: null, age: null, bw: null, height: null, activity: 'mod', goal: 'maintain', level: null},
     exRest: {}, exNotes: {}, exTempo: {}, exTm: {}, exWuRest: {},
     bodyweights: withSample ? sampleBodyweights() : [],
-    custom: [], recovery: [], water: {}, drinks: {}, meals: {}, foods: [], goals: [], program: null, ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}, m: {}}, sync: {rev: 0},
+    custom: [], recovery: [], water: {}, drinks: {}, meals: {}, foods: [], goals: [], program: null, health: {rhr: {}, sleep: {}}, ach: {earned: {}}, cycle: {on: false, seq: [], start: todayKey()}, deleted: {w: {}, r: {}, m: {}}, sync: {rev: 0},
     routines: withSample ? ['push','pull','legs','run'].map(id => routineFromTemplate(TEMPLATES.find(t => t.id === id))) : [],
     plan: withSample ? {0: [], 1: ['push'], 2: ['pull'], 3: ['run'], 4: ['legs'], 5: [], 6: ['run']} : {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []},
     workouts: [], active: null, timer: null, since: todayKey(),
@@ -1015,6 +1015,7 @@ function normalizeState(s){
     if (s.program === undefined) s.program = null;
     s.settings.hyrox = Object.assign({division: 'open_m'}, s.settings.hyrox || {});
     s.settings.health = Object.assign({on: false, last: 0, count: 0, seen: {}}, s.settings.health || {}); if (!s.settings.health.seen || typeof s.settings.health.seen !== 'object') s.settings.health.seen = {};
+    s.health = Object.assign({rhr: {}, sleep: {}}, s.health || {}); if (!s.health.rhr || typeof s.health.rhr !== 'object') s.health.rhr = {}; if (!s.health.sleep || typeof s.health.sleep !== 'object') s.health.sleep = {};
     s.settings.food = Object.assign({on: false, targets: {}}, s.settings.food || {}); if (!s.settings.food.targets || typeof s.settings.food.targets !== 'object') s.settings.food.targets = {}; s.meals = s.meals && typeof s.meals === 'object' ? s.meals : {}; s.foods = Array.isArray(s.foods) ? s.foods : [];
     s.ach = Object.assign({earned: {}}, s.ach || {}); if (!s.ach.earned || typeof s.ach.earned !== 'object') s.ach.earned = {};
     s.goals = Array.isArray(s.goals) ? s.goals : []; s.drinks = s.drinks && typeof s.drinks === 'object' ? s.drinks : {}; s.settings.alcohol = Object.assign({on: false, weekly: 7, since: null, remind: false, remindAt: 1200}, s.settings.alcohol || {});

@@ -71,7 +71,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.healthcare-fitness</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Bearing reads the workouts you record on your watch or other apps so your runs, rides and rows land in the log without typing them in.</string>
+	<string>Bearing reads the workouts you record on your watch or other apps so your runs, rides and rows land in the log without typing them in, the heart rate from those sessions so it sits beside your sets, and your resting heart rate and sleep so Today can tell you when a light day fits.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Bearing does not write to Health.</string>
 	<key>NSSupportsLiveActivities</key>

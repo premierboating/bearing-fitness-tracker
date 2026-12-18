@@ -18,10 +18,14 @@ import HealthKit
                    or ends it with action "end". Times are milliseconds since 1970, as JavaScript hands them over.
  health({action, since})
                    Apple Health. "status" says whether Health exists on this device; "request" asks to read workouts,
-                   heart rate, distance and energy (Health never says whether reading was allowed, so the answer is
-                   only that the prompt ran); "workouts" returns the workouts recorded since a time in milliseconds,
-                   newest last, each with its type, times, distance in meters, energy and average heart rate.
-                   Needs the HealthKit entitlement on the App ID and the usage strings in Info.plist.
+                   heart rate, resting heart rate, sleep, distance and energy (Health never says whether reading was
+                   allowed, so the answer is only that the prompt ran); "workouts" returns the workouts recorded since
+                   a time in milliseconds, newest last, each with its type, times, distance in meters, energy, average
+                   and max heart rate, and for workouts of five minutes or more the heart rate samples Health holds,
+                   thinned to at most 240 points as [secondsFromStart, bpm, ...] with the full count in hrN; "daily"
+                   returns resting heart rate per day and hours asleep per night (the night takes the date it ends on;
+                   when several sources wrote the same night, the one with the most sleep counts, so a watch and a
+                   phone do not add up). Needs the HealthKit entitlement on the App ID and the usage strings in Info.plist.
  */
 @objc(BearingPlugin)
 public class BearingPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -157,9 +161,10 @@ public class BearingPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let hr = HKQuantityType.quantityType(forIdentifier: .heartRate)!
         var read: Set<HKObjectType> = [HKObjectType.workoutType(), hr]
-        for id in [HKQuantityTypeIdentifier.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .activeEnergyBurned] {
+        for id in [HKQuantityTypeIdentifier.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .activeEnergyBurned, .restingHeartRate] {
             if let t = HKQuantityType.quantityType(forIdentifier: id) { read.insert(t) }
         }
+        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { read.insert(sleep) }
         if action == "status" {
             call.resolve(["available": true])
             return
@@ -173,15 +178,22 @@ public class BearingPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let sinceMs = call.getDouble("since") ?? (Date().timeIntervalSince1970 - 30 * 86400) * 1000
         let since = Date(timeIntervalSince1970: sinceMs / 1000)
+        if action == "daily" {
+            dailyQuery(call, since: since)
+            return
+        }
+        workoutsQuery(call, since: since, hr: hr)
+    }
+
+    /* Workouts since a date, each with its totals, average and max heart rate, and thinned heart rate samples. */
+    private func workoutsQuery(_ call: CAPPluginCall, since: Date, hr: HKQuantityType) {
+        let bpm = HKUnit.count().unitDivided(by: .minute())
         let predicate = HKQuery.predicateForSamples(withStart: since, end: Date(), options: .strictStartDate)
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
         let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 120, sortDescriptors: [sort]) { _, samples, error in
             if let error = error { call.reject("health: " + error.localizedDescription); return }
             let workouts = (samples as? [HKWorkout]) ?? []
-            var out: [[String: Any]] = []
-            let group = DispatchGroup()
-            let lock = NSLock()
-            for w in workouts {
+            var items: [[String: Any]] = workouts.map { w in
                 var item: [String: Any] = [
                     "id": w.uuid.uuidString,
                     "type": BearingPlugin.activityName(w.workoutActivityType),
@@ -194,21 +206,95 @@ public class BearingPlugin: CAPPlugin, CAPBridgedPlugin {
                 if let d = w.totalDistance?.doubleValue(for: .meter()) { item["meters"] = d }
                 if let e = w.totalEnergyBurned?.doubleValue(for: .kilocalorie()) { item["kcal"] = e }
                 if let indoor = w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool { item["indoor"] = indoor }
+                return item
+            }
+            let group = DispatchGroup()
+            let lock = NSLock()
+            for (i, w) in workouts.enumerated() {
+                let range = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: [])
                 group.enter()
-                let hrPredicate = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: [])
-                let stats = HKStatisticsQuery(quantityType: hr, quantitySamplePredicate: hrPredicate, options: .discreteAverage) { _, result, _ in
-                    if let avg = result?.averageQuantity()?.doubleValue(for: HKUnit.count().unitDivided(by: .minute())) { item["avgHr"] = avg }
-                    lock.lock(); out.append(item); lock.unlock()
+                let stats = HKStatisticsQuery(quantityType: hr, quantitySamplePredicate: range, options: [.discreteAverage, .discreteMax]) { _, result, _ in
+                    lock.lock()
+                    if let avg = result?.averageQuantity()?.doubleValue(for: bpm) { items[i]["avgHr"] = avg }
+                    if let mx = result?.maximumQuantity()?.doubleValue(for: bpm) { items[i]["maxHr"] = mx }
+                    lock.unlock()
                     group.leave()
                 }
                 self.healthStore.execute(stats)
+                if w.duration >= 300 {
+                    group.enter()
+                    let samplesQuery = HKSampleQuery(sampleType: hr, predicate: range, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, hrSamples, _ in
+                        let list = (hrSamples as? [HKQuantitySample]) ?? []
+                        var flat: [Double] = []
+                        let step = max(1, Int((Double(list.count) / 240.0).rounded(.up)))
+                        var k = 0
+                        while k < list.count {
+                            let s = list[k]
+                            flat.append((s.startDate.timeIntervalSince(w.startDate) * 10).rounded() / 10)
+                            flat.append(s.quantity.doubleValue(for: bpm).rounded())
+                            k += step
+                        }
+                        lock.lock()
+                        items[i]["hrN"] = list.count
+                        if !flat.isEmpty { items[i]["hrs"] = flat }
+                        lock.unlock()
+                        group.leave()
+                    }
+                    self.healthStore.execute(samplesQuery)
+                }
             }
             group.notify(queue: .main) {
-                out.sort { ($0["start"] as? Double ?? 0) < ($1["start"] as? Double ?? 0) }
-                call.resolve(["available": true, "workouts": out])
+                call.resolve(["available": true, "workouts": items])
             }
         }
         healthStore.execute(query)
+    }
+
+    /* Resting heart rate per day and hours asleep per night since a date. */
+    private func dailyQuery(_ call: CAPPluginCall, since: Date) {
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.timeZone = TimeZone.current
+        let predicate = HKQuery.predicateForSamples(withStart: since, end: Date(), options: [])
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var rhr: [[String: Any]] = []
+        var sleep: [[String: Any]] = []
+        if let rest = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) {
+            group.enter()
+            let q = HKSampleQuery(sampleType: rest, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
+                var byDay: [String: Double] = [:]
+                for s in (samples as? [HKQuantitySample]) ?? [] { byDay[fmt.string(from: s.startDate)] = s.quantity.doubleValue(for: bpm) }
+                let rows: [[String: Any]] = byDay.map { ["date": $0.key, "bpm": $0.value] }
+                lock.lock(); rhr = rows; lock.unlock()
+                group.leave()
+            }
+            healthStore.execute(q)
+        }
+        if let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) {
+            group.enter()
+            let q = HKSampleQuery(sampleType: sleepType, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
+                var perNight: [String: [String: Double]] = [:]
+                for s in (samples as? [HKCategorySample]) ?? [] {
+                    if s.value == 0 || s.value == 2 { continue }   // in bed, awake: only asleep stages count
+                    let night = fmt.string(from: s.endDate)
+                    let src = s.sourceRevision.source.bundleIdentifier
+                    perNight[night, default: [:]][src, default: 0] += s.endDate.timeIntervalSince(s.startDate)
+                }
+                var rows: [[String: Any]] = []
+                for (night, bySource) in perNight {
+                    if let best = bySource.values.max() { rows.append(["date": night, "hours": (best / 360).rounded() / 10]) }
+                }
+                lock.lock(); sleep = rows; lock.unlock()
+                group.leave()
+            }
+            healthStore.execute(q)
+        }
+        group.notify(queue: .main) {
+            call.resolve(["available": true, "rhr": rhr, "sleep": sleep])
+        }
     }
 
     private static func activityName(_ t: HKWorkoutActivityType) -> String {
