@@ -1406,7 +1406,7 @@ function impBusySheet(){
     '<div class="empty" style="padding:28px 12px"><div class="spinner" style="margin:0 auto 12px"></div>' + esc(src && src.name ? src.name : 'the program') + '<div class="tiny muted" style="margin-top:6px">Usually 10 to 40 seconds.</div></div>';
 }
 function impOpts(list, cur, fmt){ return list.map(v => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (fmt ? fmt(v) : v) + '</option>').join(''); }
-function impRowHTML(d, i, row){
+function impRowHTML(d, i, row, def){
   const key = d + ':' + i, s = row.src, chosen = row.choice && row.choice !== 'new' && row.choice !== 'skip' ? ex(row.choice) : null;
   const opts = (row.choice ? '' : '<option value="" selected>Pick an exercise…</option>') +
     row.cands.map(c => { const e = ex(c.id); return '<option value="' + c.id + '"' + (row.choice === c.id ? ' selected' : '') + '>' + esc(e.name) + ' · ' + esc(eqLabel(e.eq) || e.group) + '</option>'; }).join('') +
@@ -1415,7 +1415,15 @@ function impRowHTML(d, i, row){
   let spec = '';
   if (row.choice && row.choice !== 'skip') {
     const kind = chosen ? (chosen.type === 'cardio' ? 'cardio' : chosen.time ? 'timed' : 'lift') : (s.kind === 'cardio' || s.minutes > 0 ? 'cardio' : s.seconds > 0 ? 'timed' : 'lift');
-    if (kind === 'cardio') { const dl = distOptions(), dv = [0].concat(dl.map(x => x[0])); if (row.mi && !dv.some(v => Math.abs(v - row.mi) < 1e-9)) { dv.push(row.mi); dv.sort((a, b) => a - b); }
+    /* Inside a circuit the rounds belong to the circuit, so a row sets only what one round holds: reps, seconds, meters or minutes. */
+    if (def) {
+      if (kind === 'cardio') { const ms = CIRCUIT_METERS.map(m => Math.round(m[0] / 1609.34 * 10000) / 10000), cur = row.mi ? (ms.find(v => Math.abs(v - row.mi) < 1e-3) || row.mi) : 0; if (cur && ms.indexOf(cur) < 0) { ms.push(cur); ms.sort((a, b) => a - b); }
+        spec = '<label>Distance<select class="sm" data-imp-set="' + key + ':mi">' + [0].concat(ms).map(v => '<option value="' + v + '"' + (Math.abs(v - cur) < 1e-9 ? ' selected' : '') + '>' + (v ? ((CIRCUIT_METERS.find(m => Math.abs(m[0] / 1609.34 - v) < 1e-3) || [0, dispD(v) + ' ' + dUnit()])[1]) : 'By time') + '</option>').join('') + '</select></label>' + (cur ? '' : '<label>Minutes<select class="sm" data-imp-set="' + key + ':min">' + impOpts([1, 2, 3, 4, 5, 6, 8, 10], Math.min(10, row.min || s.minutes || 2)) + '</select></label>'); }
+      else if (kind === 'timed') spec = '<label>Seconds<select class="sm" data-imp-set="' + key + ':secs">' + impOpts(withCur([10, 15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180], row.secs || s.seconds || 30), row.secs || s.seconds || 30) + '</select></label>';
+      else if (def.mode === 'fortime' && schemeReps(def)) spec = '<label>Reps<span class="sm" style="display:flex;align-items:center;min-height:38px;padding-left:9px;font-size:14px;color:var(--muted)">' + esc(def.scheme) + '</span></label>';
+      else spec = '<label>Per round<select class="sm" data-imp-set="' + key + ':reps">' + impOpts(withCur(nums(50), row.reps || 10), row.reps || 10) + '</select></label>';
+    }
+    else if (kind === 'cardio') { const dl = distOptions(), dv = [0].concat(dl.map(x => x[0])); if (row.mi && !dv.some(v => Math.abs(v - row.mi) < 1e-9)) { dv.push(row.mi); dv.sort((a, b) => a - b); }
       spec = '<label>Distance<select class="sm" data-imp-set="' + key + ':mi">' + dv.map(v => '<option value="' + v + '"' + (Math.abs(v - (row.mi || 0)) < 1e-9 ? ' selected' : '') + '>' + (v ? (dl.find(x => Math.abs(x[0] - v) < 1e-9) || [0, dispD(v) + ' ' + dUnit()])[1] : 'Open') + '</option>').join('') + '</select></label><label>Minutes<select class="sm" data-imp-set="' + key + ':min">' + impOpts([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120, 150, 180], row.min || s.minutes || (row.mi ? 0 : 20), v => v ? v : 'Open') + '</select></label>' + (row.pace ? '<label>Pace<span class="sm" style="display:flex;align-items:center;min-height:38px;padding-left:9px;font-size:14px">' + paceStr(row.pace) + '</span></label>' : ''); }
     else if (kind === 'timed') spec = '<label>Sets<select class="sm" data-imp-set="' + key + ':sets">' + impOpts(nums(8), row.sets) + '</select></label><label>Seconds<select class="sm" data-imp-set="' + key + ':secs">' + impOpts([10, 15, 20, 30, 40, 45, 60, 75, 90, 120, 150, 180], row.secs || s.seconds || 30) + '</select></label>';
     else spec = '<label>Sets<select class="sm" data-imp-set="' + key + ':sets">' + impOpts(nums(8), row.sets) + '</select></label><label>Reps<select class="sm" data-imp-set="' + key + ':reps">' + impOpts(nums(30), row.fail ? 0 : row.reps) + '<option value="fail"' + (row.fail ? ' selected' : '') + '>Failure</option></select></label>' +
@@ -1424,11 +1432,27 @@ function impRowHTML(d, i, row){
   return '<div class="improw' + (row.choice ? '' : ' needs') + '"><div class="tiny muted ellip">' + esc(s.name) + (impSpec(s) ? ' <span class="faint">· ' + esc(impSpec(s)) + '</span>' : '') + '</div>' +
     '<select class="sm" style="width:100%;margin-top:4px" data-imp-ex="' + key + '" aria-label="Library match">' + opts + '</select>' +
     (spec ? '<div class="opts" style="margin-top:6px">' + spec + '</div>' : '') +
-    (row.choice && row.choice !== 'skip' && row.pair ? '<div class="tiny" style="margin-top:4px">⇅ Superset with the next one · <button class="btn link small" data-act="imp-pair" data-key="' + key + '">Split</button></div>' : '') + '</div>';
+    (row.choice && row.choice !== 'skip' && row.pair && !def ? '<div class="tiny" style="margin-top:4px">⇅ Superset with the next one · <button class="btn link small" data-act="imp-pair" data-key="' + key + '">Split</button></div>' : '') + '</div>';
+}
+/* A circuit the reader found: its rules on top (the same selects as the routine editor), its rows inside; Split up leaves the exercises as plain rows. */
+function impBlockHTML(d, n, rows, def){
+  const key = d + ':' + n, sel = (list, cur, fmt, k) => '<select class="sm" data-imp-blk="' + key + ':' + k + '">' + list.map(v => '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + fmt(v) + '</option>').join('') + '</select>';
+  const c = blockControls(def, rows.length, sel);
+  return '<div class="superset circuit impblk"><div class="sshead"><span class="eyebrow">Circuit · ' + esc(blockLabel(def, rows.length)) + '</span><button class="btn link small" data-act="imp-split" data-key="' + key + '">Split up</button></div>' +
+    '<div class="opts blkopts">' + c.controls + '</div><div class="tiny muted" style="margin:4px 0 2px">' + c.why + '</div>' + rows.map(x => impRowHTML(d, x.i, x.row, def)).join('') + '</div>';
+}
+function impDayRows(k, d){
+  let h = '';
+  for (let i = 0; i < d.ex.length; i++) {
+    const row = d.ex[i], def = row.grp && d.blocks ? d.blocks[row.grp] : null;
+    if (def) { const rows = []; let j = i; while (j < d.ex.length && d.ex[j].grp === row.grp) { rows.push({i: j, row: d.ex[j]}); j++; } h += impBlockHTML(k, row.grp, rows, def); i = j - 1; continue; }
+    h += impRowHTML(k, i, row, null);
+  }
+  return h;
 }
 function impReviewSheet(){
   const p = imp.program, days = p.days, training = days.filter(d => !d.rest), rows = [].concat.apply([], training.map(d => d.ex));
-  const kept = rows.filter(r => r.choice && r.choice !== 'skip'), open = rows.filter(r => !r.choice).length;
+  const kept = rows.filter(r => r.choice && r.choice !== 'skip'), open = rows.filter(r => !r.choice).length, circuits = training.reduce((n, d) => n + Object.keys(d.blocks || {}).length, 0);
   const hasWeek = training.some(d => d.weekday >= 0);
   let schedule = '';
   if (imp.mode === 'week') schedule = '<div class="stack" style="gap:6px;margin-top:8px">' + days.map((d, k) => d.rest ? '' : '<div class="row" style="gap:8px"><span class="small grow ellip">' + esc(d.name) + '</span><select class="sm" data-imp-week="' + k + '" style="width:150px"><option value="-1"' + (d.weekday < 0 ? ' selected' : '') + '>Not scheduled</option>' + [1, 2, 3, 4, 5, 6, 0].map(w => '<option value="' + w + '"' + (d.weekday === w ? ' selected' : '') + '>' + DAYS_LONG[w] + '</option>').join('') + '</select></div>').join('') + '</div><div class="tiny muted" style="margin-top:8px">Replaces your weekly plan.</div>';
@@ -1436,10 +1460,10 @@ function impReviewSheet(){
   else schedule = '<div class="tiny muted" style="margin-top:8px">The routines land under Plan for you to schedule.</div>';
   return '<div class="between"><div class="h2">Review the program</div><button class="btn sm ghost" data-act="import-back">Back</button></div>' +
     '<input class="input" data-imp="name" value="' + esc(p.name || '') + '" placeholder="Program name" style="margin:8px 0 6px">' +
-    '<div class="small muted" style="margin-bottom:10px">' + training.length + ' training day' + (training.length === 1 ? '' : 's') + ', ' + rows.length + ' exercise' + (rows.length === 1 ? '' : 's') + '. ' + (open ? open + ' still need' + (open === 1 ? 's' : '') + ' a pick; unpicked rows are skipped.' : 'Every row has a match; change any that look wrong.') + '</div>' +
+    '<div class="small muted" style="margin-bottom:10px">' + training.length + ' training day' + (training.length === 1 ? '' : 's') + ', ' + rows.length + ' exercise' + (rows.length === 1 ? '' : 's') + (circuits ? ', ' + circuits + ' circuit' + (circuits === 1 ? '' : 's') : '') + '. ' + (open ? open + ' still need' + (open === 1 ? 's' : '') + ' a pick; unpicked rows are skipped.' : 'Every row has a match; change any that look wrong.') + '</div>' +
     (p.notes ? '<div class="notice" style="margin-bottom:10px"><b>From the program:</b> ' + esc(p.notes) + '</div>' : '') +
     days.map((d, k) => d.rest ? '' : '<div class="card flat impday"><input class="input" data-imp-day="' + k + '" value="' + esc(d.name) + '" aria-label="Day name" style="font-family:var(--display);font-size:18px;font-weight:700;text-transform:uppercase;margin-bottom:6px">' +
-      (d.ex.length ? d.ex.map((row, i) => impRowHTML(k, i, row)).join('') : '<div class="empty">No exercises on this day.</div>') + '</div>').join('') +
+      (d.ex.length ? impDayRows(k, d) : '<div class="empty">No exercises on this day.</div>') + '</div>').join('') +
     '<div class="card flat" style="margin-top:4px"><div class="eyebrow">Schedule</div><div class="toggles" style="margin-top:8px"><button class="chip' + (imp.mode === 'week' ? ' on' : '') + '" data-act="imp-mode" data-v="week">By weekday</button><button class="chip' + (imp.mode === 'order' ? ' on' : '') + '" data-act="imp-mode" data-v="order">Repeating order</button><button class="chip' + (imp.mode === 'none' ? ' on' : '') + '" data-act="imp-mode" data-v="none">Routines only</button></div>' + schedule +
     (!hasWeek && imp.mode === 'week' ? '<div class="tiny muted" style="margin-top:6px">The program does not name weekdays; pick them above or use a repeating order.</div>' : '') + '</div>' +
     '<div class="row" style="margin-top:12px;gap:8px"><span class="small grow">Keep rest times, tempo and notes on the exercises</span><button class="chip' + (imp.keep ? ' on' : '') + '" data-act="imp-keep" aria-pressed="' + (imp.keep ? 'true' : 'false') + '">' + (imp.keep ? 'On ✓' : 'Off') + '</button></div>' +
@@ -1505,7 +1529,7 @@ function impSave(){
   const p = imp.program, made = [], seq = [];
   for (const d of p.days) {
     if (d.rest) { seq.push([]); continue; }
-    const items = [];
+    const items = [], blocks = {}, gids = {};
     for (const row of d.ex) {
       if (!row.choice || row.choice === 'skip') continue;
       let id = row.choice;
@@ -1515,12 +1539,15 @@ function impSave(){
         if (type === 'lift') { if (e.eq === 'barbell') e.bar = true; if (e.eq === 'bodyweight') e.bw = true; if (s.seconds > 0 && !(s.reps_lo > 0)) e.time = true; }
         state.custom.push(e); impIndex = null; id = e.id;
       }
-      items.push(impItem(row, id));
-      if (imp.keep) { const s = row.src; if (s.rest_seconds > 0 && ex(id).type !== 'cardio') state.exRest[id] = Math.min(600, Math.max(15, Math.round(s.rest_seconds / 15) * 15)); if (s.tempo && TEMPOS.indexOf(s.tempo) >= 0) state.exTempo[id] = s.tempo; if (s.note && !state.exNotes[id]) state.exNotes[id] = s.note.slice(0, 200); }
+      const def = row.grp && d.blocks ? d.blocks[row.grp] : null, it = impItem(row, id, def);
+      if (def) { if (!gids[row.grp]) { gids[row.grp] = 'g' + uid().slice(0, 6); blocks[gids[row.grp]] = Object.assign({}, def); } it.grp = gids[row.grp]; }
+      items.push(it);
+      if (imp.keep) { const s = row.src; if (s.rest_seconds > 0 && !def && ex(id).type !== 'cardio') state.exRest[id] = Math.min(600, Math.max(15, Math.round(s.rest_seconds / 15) * 15)); if (s.tempo && TEMPOS.indexOf(s.tempo) >= 0) state.exTempo[id] = s.tempo; if (s.note && !state.exNotes[id]) state.exNotes[id] = s.note.slice(0, 200); }
     }
     if (items.length && items[items.length - 1].pair) delete items[items.length - 1].pair;
     if (!items.length) { seq.push([]); continue; }
-    const r = {id: uid(), name: (d.name || 'Day').trim().slice(0, 40), items: items}; state.routines.push(r); made.push(r); seq.push([r.id]);
+    const r = {id: uid(), name: (d.name || 'Day').trim().slice(0, 40), items: items}; if (Object.keys(blocks).length) { r.blocks = blocks; fixBlocks(r.items, r.blocks); }
+    state.routines.push(r); made.push(r); seq.push([r.id]);
     d.rid = r.id;
   }
   if (!made.length) { toast('Nothing to add'); return; }
@@ -1705,21 +1732,35 @@ function blockItemRow(r, it, idx, def){
   let opts;
   if (e.type === 'cardio') { const ms = CIRCUIT_METERS.map(m => Math.round(m[0] / 1609.34 * 10000) / 10000), cur = it.mi ? (ms.find(v => Math.abs(v - it.mi) < 1e-3) || it.mi) : 0; if (cur && ms.indexOf(cur) < 0) ms.push(cur);
     opts = '<label>Distance' + sel([0].concat(ms), cur, v => v ? ((CIRCUIT_METERS.find(m => Math.abs(m[0] / 1609.34 - v) < 1e-3) || [0, dispD(v) + ' ' + dUnit()])[1]) : 'By time', 'mi') + '</label>' + (cur ? '' : '<label>Minutes' + sel([1, 2, 3, 4, 5, 6, 8, 10], it.min || 2, m => m + ' min', 'min') + '</label>'); }
-  else if (e.time) opts = '<label>Seconds' + sel([10, 15, 20, 30, 40, 45, 60, 75, 90, 120], it.reps || 30, v => v + ' s', 'reps') + '</label>';
+  else if (e.time) opts = '<label>Seconds' + sel(withCur([10, 15, 20, 30, 40, 45, 60, 75, 90, 120], it.reps || 30), it.reps || 30, v => v + ' s', 'reps') + '</label>';
   else if (def.mode === 'fortime' && schemeReps(def)) opts = '<label>Reps<span class="sm" style="display:flex;align-items:center;min-height:38px;padding-left:9px;font-size:14px;color:var(--muted)">' + esc(def.scheme) + '</span></label>';
-  else opts = '<label>Reps per round' + sel(Array.from({length: 50}, (_, k) => k + 1), it.reps || 10, v => String(v), 'reps') + '</label>';
+  else opts = '<label>Reps per round' + sel(withCur(Array.from({length: 50}, (_, k) => k + 1), it.reps || 10), it.reps || 10, v => String(v), 'reps') + '</label>';
   return '<div class="rrow blkitem" data-sort="routine:' + r.id + '" data-si="' + idx + '">' + GRIP + '<div><div class="nm">' + esc(e.name) + '</div><div class="sub">' + esc(e.group) + '</div></div>' + x + '<div class="opts">' + opts + '</div></div>';
+}
+/* A fixed list of choices plus the value in use when the list lacks it (an imported 7 rounds, a 9-minute cap), so the select shows what is set. */
+function withCur(list, cur){ return cur !== undefined && cur !== null && cur !== '' && list.indexOf(cur) < 0 ? list.concat([cur]).sort((a, b) => a - b) : list; }
+/* The mode, rounds, rest, cap and scheme selects of a circuit, shared by the routine editor and the import review; sel builds one select from (list, current, label, key). */
+function blockControls(def, n, sel){
+  let controls = '<label>Mode' + sel(BLOCK_MODES.map(m => m[0]), def.mode, v => (BLOCK_MODES.find(m => m[0] === v) || [0, v])[1], 'mode') + '</label>';
+  if (def.mode === 'rounds') controls += '<label>Rounds' + sel(withCur([1, 2, 3, 4, 5, 6, 8, 10], def.rounds), def.rounds, v => String(v), 'rounds') + '</label><label>Rest between' + sel(withCur(BLOCK_RESTS, def.rest), def.rest, v => v ? mmss(v) : 'None', 'rest') + '</label>';
+  else if (def.mode === 'amrap') controls += '<label>Time cap' + sel(withCur(BLOCK_CAPS, def.cap), def.cap, v => v + ' min', 'cap') + '</label>';
+  else if (def.mode === 'fortime') { const schemes = BLOCK_SCHEMES.some(s => s[0] === (def.scheme || '')) ? BLOCK_SCHEMES : BLOCK_SCHEMES.concat([[def.scheme, def.scheme]]);
+    controls += '<label>Scheme' + sel(schemes.map(s => s[0]), def.scheme || '', v => (schemes.find(s => s[0] === v) || [0, v])[1], 'scheme') + '</label>' + (def.scheme ? '' : '<label>Rounds' + sel(withCur([1, 2, 3, 4, 5, 6, 8, 10], def.rounds), def.rounds, v => String(v), 'rounds') + '</label>'); }
+  else controls += '<label>Rounds' + sel(withCur([4, 5, 6, 8, 10, 12, 15, 20], def.rounds), def.rounds, v => v + ' × ' + n + ' min', 'rounds') + '</label>';
+  const why = def.mode === 'amrap' ? 'As many rounds as you can before the clock runs out. Partial reps count.' : def.mode === 'fortime' ? 'Finish every round as fast as you can; the time is the score.' : def.mode === 'emom' ? 'One exercise each minute, cycling through the list; rest is whatever is left of the minute.' : 'Go through the list, rest, repeat.';
+  return {controls: controls, why: why};
+}
+/* One change to a circuit's rules from a select; a new mode starts from that mode's defaults where the old values would not fit it. */
+function blockSet(b, k, v){
+  if (k === 'mode') { const fresh = newBlock(v); b.mode = fresh.mode; if (b.mode !== 'fortime') b.scheme = ''; if (b.mode === 'emom' && b.rounds < 4) b.rounds = 10; if (b.mode === 'rounds' && b.rounds > 10) b.rounds = 3; }
+  else if (k === 'scheme') b.scheme = v;
+  else b[k] = +v;
 }
 function blockEditor(r, id, idxs){
   const def = r.blocks[id], sel = (list, cur, fmt, key) => '<select class="sm" data-blkset="' + key + '" data-rid="' + r.id + '" data-id="' + id + '">' + list.map(v => '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + fmt(v) + '</option>').join('') + '</select>';
-  let controls = '<label>Mode' + sel(BLOCK_MODES.map(m => m[0]), def.mode, v => (BLOCK_MODES.find(m => m[0] === v) || [0, v])[1], 'mode') + '</label>';
-  if (def.mode === 'rounds') controls += '<label>Rounds' + sel([1, 2, 3, 4, 5, 6, 8, 10], def.rounds, v => String(v), 'rounds') + '</label><label>Rest between' + sel(BLOCK_RESTS, def.rest, v => v ? mmss(v) : 'None', 'rest') + '</label>';
-  else if (def.mode === 'amrap') controls += '<label>Time cap' + sel(BLOCK_CAPS, def.cap, v => v + ' min', 'cap') + '</label>';
-  else if (def.mode === 'fortime') controls += '<label>Scheme' + sel(BLOCK_SCHEMES.map(s => s[0]), def.scheme || '', v => (BLOCK_SCHEMES.find(s => s[0] === v) || [0, v])[1], 'scheme') + '</label>' + (def.scheme ? '' : '<label>Rounds' + sel([1, 2, 3, 4, 5, 6, 8, 10], def.rounds, v => String(v), 'rounds') + '</label>');
-  else controls += '<label>Rounds' + sel([4, 5, 6, 8, 10, 12, 15, 20], def.rounds, v => v + ' × ' + idxs.length + ' min', 'rounds') + '</label>';
-  const why = def.mode === 'amrap' ? 'As many rounds as you can before the clock runs out. Partial reps count.' : def.mode === 'fortime' ? 'Finish every round as fast as you can; the time is the score.' : def.mode === 'emom' ? 'One exercise each minute, cycling through the list; rest is whatever is left of the minute.' : 'Go through the list, rest, repeat.';
+  const c = blockControls(def, idxs.length, sel);
   return '<div class="superset circuit"><div class="sshead"><span class="eyebrow">Circuit · ' + esc(blockLabel(def, idxs.length)) + '</span><button class="btn link small" data-act="blk-split" data-rid="' + r.id + '" data-id="' + id + '">Split up</button></div>' +
-    '<div class="opts blkopts">' + controls + '</div><div class="tiny muted" style="margin:4px 0 8px">' + why + '</div>' +
+    '<div class="opts blkopts">' + c.controls + '</div><div class="tiny muted" style="margin:4px 0 8px">' + c.why + '</div>' +
     idxs.map(k => blockItemRow(r, r.items[k], k, def)).join('') +
     '<button class="btn link small" data-act="blk-add" data-rid="' + r.id + '" data-id="' + id + '" style="margin-top:6px">+ Add an exercise to the circuit</button></div>';
 }
@@ -2234,7 +2275,7 @@ function logSet(i){
 }
 function removeEntry(i){ const a = state.active, name = ex(a.entries[i].ex).name; a.entries.splice(i, 1); a.idx = clamp(a.idx, 0, Math.max(0, a.entries.length - 1)); if (sheet) { sheet = null; renderModal(); } save(); render(); toast(name + ' removed from today'); }
 function pickExercise(exId){
-  if (sheet.for === 'import') { const row = imp && imp.program ? impRow(sheet.key) : null; if (row) { row.choice = exId; const e = ex(exId); if (e.type === 'cardio' && !row.min) row.min = row.src.minutes || 20; } sheet = {type: 'import'}; renderModal(); return; }
+  if (sheet.for === 'import') { const row = imp && imp.program ? impRow(sheet.key) : null; if (row) { row.choice = exId; const e = ex(exId); if (e.type === 'cardio' && !row.min) row.min = impMinDefault(row); } sheet = {type: 'import'}; renderModal(); return; }
   if (sheet.for === 'routine') {
     const r = routine(sheet.rid); const e = ex(exId);
     const it = e.type === 'cardio' ? {ex: exId, sets: 1, min: 20} : (e.time ? {ex: exId, sets: 3, reps: 30} : {ex: exId, sets: 3, reps: 8, hi: 10});
@@ -2520,6 +2561,9 @@ app.addEventListener('click', e => {
     case 'imp-mode': if (imp) imp.mode = t.dataset.v; renderModal(); break;
     case 'imp-keep': if (imp) imp.keep = !imp.keep; renderModal(); break;
     case 'imp-pair': { const row = imp && imp.program ? impRow(t.dataset.key) : null; if (row) row.pair = false; renderModal(); break; }
+    case 'imp-split': { const p = t.dataset.key.split(':'), d = imp && imp.program ? imp.program.days[+p[0]] : null, def = d && d.blocks ? d.blocks[p[1]] : null;
+      if (def) { delete d.blocks[p[1]]; for (const row of d.ex) if (row.grp === +p[1]) { row.grp = 0; if (row.min && row.min < 5) row.min = 0; if (!(row.src.sets > 0) && def.mode !== 'amrap') row.sets = Math.min(8, blockRounds(def)); } }
+      renderModal(); break; }
     case 'imp-save': if (imp && imp.program) impSave(); break;
     case 'food-pick': sheet = {type: 'food-pick', slot: t.dataset.slot || slotNow(), q: '', tab: 'recent', focusSearch: true}; renderModal(); break;
     case 'food-tab': { sheet.tab = t.dataset.t; const list = $('#foodlist'); if (list) list.innerHTML = foodListHTML(); else renderModal(); break; }
@@ -2718,7 +2762,7 @@ app.addEventListener('change', e => {
   if (el.dataset.impWeek !== undefined && imp && imp.program) { const d = imp.program.days[+el.dataset.impWeek]; if (d) d.weekday = +el.value; return; }
   if (el.dataset.impEx !== undefined && imp && imp.program) { const row = impRow(el.dataset.impEx); if (!row) return;
     if (el.value === 'search') { sheet = {type: 'pick-ex', for: 'import', key: el.dataset.impEx, q: row.src.name, focusSearch: true}; renderModal(); return; }
-    row.choice = el.value || null; if (row.choice && row.choice !== 'new' && row.choice !== 'skip') { const e = ex(row.choice); if (e.type === 'cardio' && !row.min) row.min = row.src.minutes || 20; } renderModal(); return; }
+    row.choice = el.value || null; if (row.choice && row.choice !== 'new' && row.choice !== 'skip') { const e = ex(row.choice); if (e.type === 'cardio' && !row.min) row.min = impMinDefault(row); } renderModal(); return; }
   if (el.dataset.impSet !== undefined && imp && imp.program) { const p = el.dataset.impSet.split(':'), row = impRow(p[0] + ':' + p[1]); if (!row) return; const k = p[2];
     if (k === 'reps') { if (el.value === 'fail') { row.fail = true; } else { row.fail = false; row.reps = +el.value; if (row.hi && row.hi <= row.reps) row.hi = 0; } }
     else row[k] = +el.value;
@@ -2726,7 +2770,8 @@ app.addEventListener('change', e => {
   if (el.dataset.foodSlot !== undefined && sheet) { sheet.slot = el.value; return; }
   if (el.dataset.foodF !== undefined && sheet && sheet.draft) { sheet.draft[el.dataset.foodF] = el.value; return; }
   if (el.dataset.foodTarget !== undefined) { const k = el.dataset.foodTarget, v = parseInt(el.value, 10); if (!isNaN(v)) { state.settings.food.targets[k] = Math.max(0, v); save(); render(); } return; }
-  if (el.dataset.blkset !== undefined) { const r = routine(el.dataset.rid), b = r && r.blocks && r.blocks[el.dataset.id]; if (!b) return; const k = el.dataset.blkset; if (k === 'mode') { const fresh = newBlock(el.value); b.mode = fresh.mode; if (b.mode !== 'fortime') b.scheme = ''; if (b.mode === 'emom' && b.rounds < 4) b.rounds = 10; if (b.mode === 'rounds' && b.rounds > 10) b.rounds = 3; } else if (k === 'scheme') b.scheme = el.value; else b[k] = +el.value; renderModal(); save(); return; }
+  if (el.dataset.blkset !== undefined) { const r = routine(el.dataset.rid), b = r && r.blocks && r.blocks[el.dataset.id]; if (!b) return; blockSet(b, el.dataset.blkset, el.value); renderModal(); save(); return; }
+  if (el.dataset.impBlk !== undefined && imp && imp.program) { const p = el.dataset.impBlk.split(':'), d = imp.program.days[+p[0]], b = d && d.blocks && d.blocks[p[1]]; if (!b) return; blockSet(b, p[2], el.value); renderModal(); return; }
   if (el.dataset.blkW !== undefined || el.dataset.blkR !== undefined) { const a = state.active, en = a && a.entries[+(el.dataset.blkW !== undefined ? el.dataset.blkW : el.dataset.blkR)]; if (!en) return; const v = parseFloat(el.value); if (isNaN(v)) return; if (el.dataset.blkW !== undefined) en.draft.w = Math.max(0, toLb(v)); else en.draft.r = Math.max(0, Math.round(v)); save(); return; }
   if (el.dataset.hx === 'division') { state.settings.hyrox.division = el.value; save(); render(); return; }
   if (el.dataset.hxp !== undefined && sheet && sheet.type === 'hyrox-past') { const d = sheet.draft, k = el.dataset.hxp;

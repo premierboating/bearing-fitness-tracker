@@ -41,7 +41,7 @@ RACE PLANS
 Training for a 5K, 10K, half or marathon? Give it the date, your mileage and a recent time and it writes the weeks: easy days, tempo, intervals and a long run that grows at a sane rate, with paces from your own result and a reason beside every run. Today shows the run, the plan ticks it off, and a race goal counts down with a projected finish.
 
 PLANS THAT FIT YOUR WEEK
-Schedule by weekday, or as a repeating sequence of training days and rest days. Change a workout mid-session and save it as the new routine. Have a program already? Import the PDF, a screenshot or the text, check the matches, and it becomes your routines and your plan.
+Schedule by weekday, or as a repeating sequence of training days and rest days. Change a workout mid-session and save it as the new routine. Have a program already? Import the PDF, a screenshot or the text, check the matches, and it becomes your routines and your plan, circuits included.
 
 PROGRESS THAT MEANS SOMETHING
 An athlete score out of 100 built from strength, cardio and consistency. Strength standards for the main lifts, one-rep max trends, your 1000 lb club total with the lift that moves it most, and achievements earned straight from your log.

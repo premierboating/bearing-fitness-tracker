@@ -6,7 +6,7 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const KEY = 'setlist.v1';
-const APP_VERSION = '6.3', FEEDBACK_TO = 'ben@premierboating.com';
+const APP_VERSION = '6.4', FEEDBACK_TO = 'ben@premierboating.com';
 /* The web address of the app: the native app posts feedback there and links to it. */
 const SITE_URL = window.BEARING_SITE_URL || 'https://bearing-beta.netlify.app';
 /* Account service (Supabase project): the anon key is public by design; rows are protected per user on the server. */
@@ -2278,9 +2278,16 @@ function matchEx(name, hint){
   return best;
 }
 const IMPORT_GROUPS = {chest: 'Chest', shoulders: 'Shoulders', back: 'Back', arms: 'Arms', legs: 'Legs', core: 'Core', 'full body': 'Full body', cardio: 'Cardio', other: 'Full body'};
-/* A routine item from a reviewed row and the library entry it points at. */
-function impItem(row, exId){
+/* A routine item from a reviewed row and the library entry it points at; def is the circuit the row sits in, if any,
+   and then the item is shaped the way the routine editor shapes a circuit item (reps per round, meters or minutes). */
+function impItem(row, exId, def){
   const e = ex(exId), s = row.src, sets = Math.min(8, Math.max(1, row.sets || 1));
+  if (def) {
+    const rounds = def.mode === 'amrap' ? Math.min(8, Math.max(1, row.sets || 3)) : Math.min(20, blockRounds(def));
+    if (e.type === 'cardio') { const it = {ex: exId, sets: 1}; if (row.mi) it.mi = row.mi; else it.min = Math.min(10, Math.max(1, row.min || s.minutes || 2)); return it; }
+    if (e.time) return {ex: exId, sets: rounds, reps: Math.min(600, Math.max(5, row.secs || s.seconds || 30))};
+    return {ex: exId, sets: rounds, reps: Math.min(200, Math.max(1, row.reps || 10))};
+  }
   if (e.type === 'cardio') { const it = {ex: exId, sets: 1, min: row.mi && !row.min ? 0 : Math.min(180, Math.max(5, row.min || s.minutes || 20))}; if (row.mi) { it.mi = row.mi; if (row.pace) it.pace = row.pace; if (!it.min) delete it.min; } return it; }
   if (e.time) return {ex: exId, sets: sets, reps: Math.min(600, Math.max(5, row.secs || s.seconds || 30))};
   const it = {ex: exId, sets: sets, reps: Math.min(30, Math.max(1, row.reps || 8))};
@@ -2288,27 +2295,53 @@ function impItem(row, exId){
   if (row.pair) it.pair = true;
   return it;
 }
-/* The review rows for one program straight from the service: every exercise gets its candidates and a first choice. */
+/* The minutes a cardio row starts with when it has none: a round inside a circuit is short, a session on its own is not. */
+function impMinDefault(row){ return row.src.minutes || (row.mi ? 0 : row.grp ? 2 : 20); }
+/* The review rows for one program straight from the service: every exercise gets its candidates and a first choice, and
+   the day's circuits become block rules (impBlock) on rows that share a circuit number. */
 function impPrepare(program){
-  const days = (program.days || []).map(d => ({name: String(d.name || '').trim() || 'Day', weekday: typeof d.weekday === 'number' && d.weekday >= 0 && d.weekday <= 6 ? d.weekday : -1, rest: !!d.rest && !(d.exercises || []).length,
+  const days = (program.days || []).map(d => ({name: String(d.name || '').trim() || 'Day', weekday: typeof d.weekday === 'number' && d.weekday >= 0 && d.weekday <= 6 ? d.weekday : -1, rest: !!d.rest && !(d.exercises || []).length, circuits: Array.isArray(d.circuits) ? d.circuits : [],
     ex: (d.exercises || []).map(x => {
-      const cands = matchEx(x.name, x.kind === 'cardio' || x.minutes > 0 ? 'cardio' : x.kind === 'lift' ? 'lift' : ''), top = cands[0];
-      const row = {src: x, cands: cands, choice: top && top.score >= 55 ? top.id : null, sets: x.sets > 0 ? x.sets : (x.minutes > 0 ? 1 : 3), reps: x.reps_lo > 0 ? x.reps_lo : 0, hi: x.reps_hi > x.reps_lo ? x.reps_hi : 0, fail: !!x.to_failure, secs: x.seconds || 0, min: x.minutes || 0, pair: !!x.superset_with_next, mi: impMiles(x), pace: impPace(x)};
-      if (!row.reps) row.reps = row.secs ? 0 : 8;
+      const cands = matchEx(x.name, x.kind === 'cardio' || x.minutes > 0 ? 'cardio' : x.kind === 'lift' ? 'lift' : ''), top = cands[0], grp = x.circuit > 0 ? Math.round(x.circuit) : 0;
+      const row = {src: x, cands: cands, choice: top && top.score >= 55 ? top.id : null, sets: x.sets > 0 ? x.sets : (x.minutes > 0 ? 1 : 3), reps: x.reps_lo > 0 ? x.reps_lo : 0, hi: x.reps_hi > x.reps_lo ? x.reps_hi : 0, fail: !!x.to_failure, secs: x.seconds || 0, min: x.minutes || 0, pair: !!x.superset_with_next && !grp, mi: impMiles(x), pace: impPace(x), grp: grp};
+      if (!row.reps) row.reps = row.secs ? 0 : grp ? 10 : 8;
       return row;
     })}));
-  for (const d of days) if (d.ex.length) d.ex[d.ex.length - 1].pair = false;
+  for (const d of days) {
+    if (d.ex.length) d.ex[d.ex.length - 1].pair = false;
+    /* A circuit is one contiguous run of rows; a number that comes back after other rows is dropped, and the row before a circuit is never paired into it. */
+    let last = 0; const seen = {};
+    d.ex.forEach((row, k) => { if (!row.grp) { last = 0; return; } if (row.grp !== last && seen[row.grp]) { row.grp = 0; last = 0; return; } seen[row.grp] = 1; last = row.grp; if (k > 0) d.ex[k - 1].pair = false; });
+    d.blocks = {};
+    for (const n in seen) { const rows = d.ex.filter(r => r.grp === +n); if (rows.length) d.blocks[n] = impBlock(d.circuits.find(c => c && +c.circuit === +n) || {}, rows); }
+    delete d.circuits;
+  }
   return {name: String(program.name || '').trim(), notes: String(program.notes || '').trim(), days: days};
 }
+/* Block rules from a circuit as the service describes it, clamped to what the app runs: a ladder makes a for-time
+   circuit, an EMOM's minutes become cycles through its exercises, and rest between rounds defaults to a minute. */
+function impBlock(c, rows){
+  const mode = BLOCK_MODES.some(m => m[0] === c.mode) ? c.mode : 'rounds', b = newBlock(mode), n = Math.max(1, rows.length);
+  const scheme = String(c.scheme || '').trim(), rounds = Math.round(+c.rounds || 0), minutes = Math.round(+c.minutes || 0), rest = Math.round(+c.rest_seconds || 0);
+  if (/^\d{1,3}(-\d{1,3}){1,19}$/.test(scheme) && scheme.split('-').every(x => +x > 0 && +x <= 200)) { b.scheme = scheme; if (b.mode === 'rounds') b.mode = 'fortime'; }
+  if (b.mode !== 'fortime') b.scheme = '';
+  const fromSets = Math.max.apply(null, [0].concat(rows.map(r => r.src.sets > 0 ? r.src.sets : 0)));
+  if (b.mode === 'emom') b.rounds = Math.max(1, Math.min(60, minutes > 0 ? Math.round(minutes / n) : rounds || fromSets || 10));
+  else if (b.mode === 'amrap') b.cap = Math.max(1, Math.min(60, minutes || 12));
+  else if (!b.scheme) b.rounds = Math.max(1, Math.min(20, rounds || fromSets || 3));
+  if (b.mode === 'rounds') b.rest = rest > 0 ? Math.max(15, Math.min(300, Math.round(rest / 15) * 15)) : 60;
+  return b;
+}
 /* Distance as written ("6 miles", "10 km", "1000 m") to miles; a pace as written ("9:30/mi", "5:40 per km") to seconds per mile. */
-function impMiles(x){ const d = +x.distance || 0; if (!d) return 0; const u = String(x.distance_unit || '').toLowerCase(); const mi = u === 'km' || u === 'k' ? d / KM_PER_MI : u === 'm' ? d / 1609.34 : d; return Math.round(mi * 100) / 100; }
+function impMiles(x){ const d = +x.distance || 0; if (!d) return 0; const u = String(x.distance_unit || '').toLowerCase(); const mi = u === 'km' || u === 'k' ? d / KM_PER_MI : u === 'm' ? d / 1609.34 : d; return u === 'm' ? Math.round(mi * 10000) / 10000 : Math.round(mi * 100) / 100; }
 function impPace(x){ const m = /(\d{1,2}):(\d{2})\s*(?:\/|per)?\s*(mi|mile|km|k)?/i.exec(String(x.pace || '')); if (!m) return 0; const sec = +m[1] * 60 + +m[2]; const perKm = m[3] && /k/i.test(m[3]); return Math.round(perKm ? sec * KM_PER_MI : sec); }
 function impSpec(x){
   const bits = [];
-  if (x.distance > 0) bits.push(x.distance + ' ' + (x.distance_unit || 'mi') + (x.pace ? ' at ' + x.pace : ''));
-  if (x.minutes > 0) bits.push(x.minutes + ' min');
-  else if (x.seconds > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + x.seconds + ' s');
-  else if (x.sets > 0 || x.reps_lo > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + (x.to_failure ? 'to failure' : x.reps_lo > 0 ? x.reps_lo + (x.reps_hi > x.reps_lo ? '-' + x.reps_hi : '') : ''));
+  const per = x.circuit > 0 && !(x.sets > 0) ? ' per round' : '';
+  if (x.distance > 0) bits.push(x.distance + ' ' + (x.distance_unit || 'mi') + (x.pace ? ' at ' + x.pace : '') + per);
+  if (x.minutes > 0) bits.push(x.minutes + ' min' + per);
+  else if (x.seconds > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + x.seconds + ' s' + per);
+  else if (x.sets > 0 || x.reps_lo > 0) bits.push((x.sets > 0 ? x.sets + ' × ' : '') + (x.to_failure ? 'to failure' : x.reps_lo > 0 ? x.reps_lo + (x.reps_hi > x.reps_lo ? '-' + x.reps_hi : '') : '') + per);
   if (x.rest_seconds > 0) bits.push('rest ' + (x.rest_seconds >= 60 ? Math.floor(x.rest_seconds / 60) + ':' + String(x.rest_seconds % 60).padStart(2, '0') : x.rest_seconds + ' s'));
   if (x.tempo) bits.push('tempo ' + x.tempo);
   if (x.note) bits.push(x.note);

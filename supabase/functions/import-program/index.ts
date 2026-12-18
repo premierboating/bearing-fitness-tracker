@@ -33,31 +33,46 @@ const SCHEMA = {
     days: {
       type: 'array', description: 'Training days in the order the program lists them, rest days included when the program lays them out',
       items: {
-        type: 'object', additionalProperties: false, required: ['name', 'weekday', 'rest', 'exercises'],
+        type: 'object', additionalProperties: false, required: ['name', 'weekday', 'rest', 'circuits', 'exercises'],
         properties: {
           name: { type: 'string', description: 'The day\'s title as written: "Push", "Day 1", "Upper A", "Monday"' },
           weekday: { type: 'integer', description: '0 for Sunday through 6 for Saturday when the program assigns the day to a weekday, otherwise -1' },
           rest: { type: 'boolean', description: 'true for a rest day in a repeating sequence; such a day has no exercises' },
+          circuits: {
+            type: 'array', description: 'One entry per circuit on this day, in order: a group of exercises done together as rounds, as an AMRAP, for time or as an EMOM. Empty when the day has none.',
+            items: {
+              type: 'object', additionalProperties: false, required: ['circuit', 'mode', 'rounds', 'minutes', 'rest_seconds', 'scheme'],
+              properties: {
+                circuit: { type: 'integer', description: 'The number the exercises of this circuit carry: 1 for the first circuit of the day, 2 for the next' },
+                mode: { type: 'string', enum: ['rounds', 'amrap', 'fortime', 'emom'], description: 'rounds: a set number of rounds, resting between. amrap: as many rounds (or reps) as possible before a time cap. fortime: the rounds are done as fast as possible and the time is the score; a rep ladder like 21-15-9 is for time. emom: every minute on the minute.' },
+                rounds: { type: 'integer', description: 'Rounds to complete for rounds and for time; 0 when a scheme gives them, for AMRAP and EMOM, or when not given' },
+                minutes: { type: 'integer', description: 'The AMRAP time cap, or the total length of an EMOM, in minutes; 0 otherwise' },
+                rest_seconds: { type: 'integer', description: 'Rest between rounds; 0 when none or not given' },
+                scheme: { type: 'string', description: 'A rep ladder done for time, as written with hyphens: "21-15-9", "10-9-8-7-6-5-4-3-2-1"; empty otherwise' },
+              },
+            },
+          },
           exercises: {
             type: 'array',
             items: {
               type: 'object', additionalProperties: false,
-              required: ['name', 'kind', 'muscle', 'equipment', 'sets', 'reps_lo', 'reps_hi', 'to_failure', 'seconds', 'minutes', 'distance', 'distance_unit', 'pace', 'superset_with_next', 'rest_seconds', 'tempo', 'note'],
+              required: ['name', 'kind', 'muscle', 'equipment', 'circuit', 'sets', 'reps_lo', 'reps_hi', 'to_failure', 'seconds', 'minutes', 'distance', 'distance_unit', 'pace', 'superset_with_next', 'rest_seconds', 'tempo', 'note'],
               properties: {
                 name: { type: 'string', description: 'The exercise name exactly as written, without the sets and reps' },
                 kind: { type: 'string', enum: ['lift', 'cardio', 'other'] },
                 muscle: { type: 'string', enum: ['chest', 'shoulders', 'back', 'arms', 'legs', 'core', 'full body', 'cardio', 'other'] },
                 equipment: { type: 'string', enum: ['barbell', 'dumbbell', 'cable', 'machine', 'bodyweight', 'kettlebell', 'band', 'smith', 'other', ''] },
-                sets: { type: 'integer', description: 'Working sets; 0 when not given' },
-                reps_lo: { type: 'integer', description: 'Reps, or the low end of a range; 0 when not given or when the work is timed' },
+                circuit: { type: 'integer', description: 'The number of the circuit this exercise belongs to, matching an entry in the day\'s circuits; 0 when the exercise stands alone' },
+                sets: { type: 'integer', description: 'Working sets; 0 when not given, and 0 inside a circuit, whose rounds are given once in circuits' },
+                reps_lo: { type: 'integer', description: 'Reps, or the low end of a range; inside a circuit the reps per round; 0 when not given, when the work is timed, or when a circuit\'s scheme gives the reps' },
                 reps_hi: { type: 'integer', description: 'High end of a rep range; 0 when a single number is given' },
-                to_failure: { type: 'boolean', description: 'true for AMRAP or "to failure"' },
-                seconds: { type: 'integer', description: 'Seconds per set for timed holds such as planks; 0 otherwise' },
-                minutes: { type: 'integer', description: 'Minutes for cardio or conditioning blocks; 0 otherwise' },
-                distance: { type: 'number', description: 'Distance for a run, walk, ride, row or carry, in the unit given; 0 when none' },
+                to_failure: { type: 'boolean', description: 'true for a set taken to failure or an AMRAP set of a single exercise; a timed AMRAP of several minutes is a circuit instead' },
+                seconds: { type: 'integer', description: 'Seconds per set (or per round) for timed holds such as planks; 0 otherwise' },
+                minutes: { type: 'integer', description: 'Minutes for cardio or conditioning blocks, per round inside a circuit; 0 otherwise' },
+                distance: { type: 'number', description: 'Distance for a run, walk, ride, row or carry, in the unit given, per round inside a circuit; 0 when none' },
                 distance_unit: { type: 'string', enum: ['mi', 'km', 'm', ''], description: 'Unit of distance as written; empty when no distance' },
                 pace: { type: 'string', description: 'Pace or speed target as written, e.g. "9:30/mi", "5:40 per km", "easy"; empty when none' },
-                superset_with_next: { type: 'boolean', description: 'true when this exercise is paired with the next one (A1/A2, "superset with")' },
+                superset_with_next: { type: 'boolean', description: 'true when this exercise is paired with the next one (A1/A2, "superset with") for a fixed number of sets; false inside a circuit' },
                 rest_seconds: { type: 'integer', description: 'Prescribed rest between sets; 0 when not given' },
                 tempo: { type: 'string', description: 'Tempo as written, e.g. 3-1-1; empty when not given' },
                 note: { type: 'string', description: 'RPE, percent of max, load guidance, cues, or anything else attached to this exercise; empty when none' },
@@ -70,7 +85,9 @@ const SCHEMA = {
   },
 };
 
-const SYSTEM = 'You read workout programs and return them as structured data for a training log. Return only what the document says: never invent exercises, sets, reps or days. Keep exercise names exactly as written. When the program spans several weeks or phases with different sets and reps, return the first week or phase and describe the progression in notes. When a line gives both reps and a time, prefer reps. Running plans give distances ("6 miles easy", "long run 14", "10 km") and sometimes paces; put those in distance, distance_unit and pace rather than minutes. A day with no exercises that the program calls rest is a rest day. Use weekday only when the program names days of the week. If the input is not a workout program, set found to false and return no days.';
+const SYSTEM = 'You read workout programs and return them as structured data for a training log. Return only what the document says: never invent exercises, sets, reps or days. Keep exercise names exactly as written. When the program spans several weeks or phases with different sets and reps, return the first week or phase and describe the progression in notes. When a line gives both reps and a time, prefer reps. Running plans give distances ("6 miles easy", "long run 14", "10 km") and sometimes paces; put those in distance, distance_unit and pace rather than minutes. ' +
+  'Programs often group exercises into a circuit: "3 rounds of", "complete 4 rounds", "circuit A", "AMRAP 12 min", "as many rounds as possible in 10 minutes", "for time", "21-15-9", "EMOM 10", "every minute on the minute", or a bracket joining several lines. Describe each such group once in the day\'s circuits and give every exercise in it that circuit\'s number, in the order the group lists them; leave sets 0 on those exercises and put the reps per round in reps_lo, a distance per round in distance, seconds per round in seconds. A rep ladder such as 21-15-9 is a for-time circuit with the ladder in scheme and reps_lo 0 on its exercises. A timed AMRAP is a circuit even when it holds one exercise; to_failure is only for a single set taken to failure. Two exercises alternated for a fixed number of sets (A1/A2, "superset") are superset_with_next, not a circuit. Exercises outside any circuit carry circuit 0. ' +
+  'A day with no exercises that the program calls rest is a rest day. Use weekday only when the program names days of the week. If the input is not a workout program, set found to false and return no days.';
 
 const INSTRUCTION = 'Extract the workout program from this document into the required structure.';
 

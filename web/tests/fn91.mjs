@@ -48,3 +48,8 @@ modelStatus = 429; modelReply = { error: { message: 'rate' } }; await show('mode
 modelStatus = 401; await show('key refused', await post({ text: 'x' }));
 modelStatus = 400; modelReply = { error: { message: 'Could not process PDF' } }; await show('model 400', await post({ text: 'x' }));
 env.ANTHROPIC_API_KEY = ''; await show('no key', await post({ text: 'x' }));
+/* 6.4: the schema carries circuits, and every object in it closes additionalProperties and requires every property, as structured outputs demand. */
+const schema = sent.output_config.format.schema; const bad = [];
+(function walk(node, path) { if (!node || typeof node !== 'object') return; if (node.type === 'object') { if (node.additionalProperties !== false) bad.push(path + ': open'); const keys = Object.keys(node.properties || {}); if (!node.required || keys.some(k => node.required.indexOf(k) < 0) || node.required.some(k => keys.indexOf(k) < 0)) bad.push(path + ': required mismatch'); for (const k of keys) walk(node.properties[k], path + '.' + k); } if (node.type === 'array') walk(node.items, path + '[]'); })(schema, 'root');
+const day = schema.properties.days.items.properties, exProps = day.exercises.items.properties, circ = day.circuits.items.properties;
+console.log('schema: exercise.circuit', exProps.circuit.type, '| day.circuits fields', Object.keys(circ).join(','), '| modes', circ.mode.enum.join('/'), '| strict', bad.length ? bad.join('; ') : 'ok', '| prompt mentions circuits', /circuit/.test(sent.system));
