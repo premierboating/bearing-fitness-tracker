@@ -42,7 +42,7 @@ const SCHEMA = {
             type: 'array',
             items: {
               type: 'object', additionalProperties: false,
-              required: ['name', 'kind', 'muscle', 'equipment', 'sets', 'reps_lo', 'reps_hi', 'to_failure', 'seconds', 'minutes', 'superset_with_next', 'rest_seconds', 'tempo', 'note'],
+              required: ['name', 'kind', 'muscle', 'equipment', 'sets', 'reps_lo', 'reps_hi', 'to_failure', 'seconds', 'minutes', 'distance', 'distance_unit', 'pace', 'superset_with_next', 'rest_seconds', 'tempo', 'note'],
               properties: {
                 name: { type: 'string', description: 'The exercise name exactly as written, without the sets and reps' },
                 kind: { type: 'string', enum: ['lift', 'cardio', 'other'] },
@@ -54,6 +54,9 @@ const SCHEMA = {
                 to_failure: { type: 'boolean', description: 'true for AMRAP or "to failure"' },
                 seconds: { type: 'integer', description: 'Seconds per set for timed holds such as planks; 0 otherwise' },
                 minutes: { type: 'integer', description: 'Minutes for cardio or conditioning blocks; 0 otherwise' },
+                distance: { type: 'number', description: 'Distance for a run, walk, ride, row or carry, in the unit given; 0 when none' },
+                distance_unit: { type: 'string', enum: ['mi', 'km', 'm', ''], description: 'Unit of distance as written; empty when no distance' },
+                pace: { type: 'string', description: 'Pace or speed target as written, e.g. "9:30/mi", "5:40 per km", "easy"; empty when none' },
                 superset_with_next: { type: 'boolean', description: 'true when this exercise is paired with the next one (A1/A2, "superset with")' },
                 rest_seconds: { type: 'integer', description: 'Prescribed rest between sets; 0 when not given' },
                 tempo: { type: 'string', description: 'Tempo as written, e.g. 3-1-1; empty when not given' },
@@ -67,7 +70,7 @@ const SCHEMA = {
   },
 };
 
-const SYSTEM = 'You read workout programs and return them as structured data for a training log. Return only what the document says: never invent exercises, sets, reps or days. Keep exercise names exactly as written. When the program spans several weeks or phases with different sets and reps, return the first week or phase and describe the progression in notes. When a line gives both reps and a time, prefer reps. A day with no exercises that the program calls rest is a rest day. Use weekday only when the program names days of the week. If the input is not a workout program, set found to false and return no days.';
+const SYSTEM = 'You read workout programs and return them as structured data for a training log. Return only what the document says: never invent exercises, sets, reps or days. Keep exercise names exactly as written. When the program spans several weeks or phases with different sets and reps, return the first week or phase and describe the progression in notes. When a line gives both reps and a time, prefer reps. Running plans give distances ("6 miles easy", "long run 14", "10 km") and sometimes paces; put those in distance, distance_unit and pace rather than minutes. A day with no exercises that the program calls rest is a rest day. Use weekday only when the program names days of the week. If the input is not a workout program, set found to false and return no days.';
 
 const INSTRUCTION = 'Extract the workout program from this document into the required structure.';
 

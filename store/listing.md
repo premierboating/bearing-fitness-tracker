@@ -34,6 +34,9 @@ The countdown, the exercise you are on and your next target sit on the lock scre
 CARDIO AND RECOVERY
 Runs, walks, rides, rowing and more, logged by time and distance. Sauna, cold tub and hot tub tracked next to your workouts.
 
+RACE PLANS
+Training for a 5K, 10K, half or marathon? Give it the date, your mileage and a recent time and it writes the weeks: easy days, tempo, intervals and a long run that grows at a sane rate, with paces from your own result and a reason beside every run. Today shows the run, the plan ticks it off, and a race goal counts down with a projected finish.
+
 PLANS THAT FIT YOUR WEEK
 Schedule by weekday, or as a repeating sequence of training days and rest days. Change a workout mid-session and save it as the new routine. Have a program already? Import the PDF, a screenshot or the text, check the matches, and it becomes your routines and your plan.
 
@@ -57,7 +60,7 @@ Everything works offline on your phone. Add a free account to sync between devic
 
 ## Keywords [100]
 
-workout,log,strength,lifting,gym,coach,cardio,rest timer,one rep max,macros,calories,routine,tracker
+workout,log,strength,lifting,gym,coach,running,marathon,rest timer,one rep max,macros,routine,tracker
 
 ## What's new (first version)
 
