@@ -12,7 +12,7 @@ function setsLabel(sets, time){
   if (ws.size === 1 && !subs) { const w = sets[0].w; return (w ? dispW(w) + ' ' + wUnit() + ' × ' : (time ? '' : 'BW × ')) + sets.map(s => s.r).join(', ') + unit; }
   return sets.map(s => (s.w ? dispW(s.w) : 'BW') + '×' + s.r + unit + (s.sub ? ' + ' + subLabel(s.sub, time) : '')).join(', ');
 }
-function cardioSetLabel(s){ const parts = []; if (s.ivl) { parts.push(mmss(s.sec)); parts.push(ivlLabel(s.ivl) + (s.ivl.done < s.ivl.rounds ? ', ' + s.ivl.done + ' done' : '')); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); return parts.join(' · '); } parts.push(mmss(s.sec)); if (s.speed) parts.push(s.speed + (isKg() ? ' km/h' : ' mph')); if (s.incline) parts.push(s.incline + '%'); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); const p = paceLabel(s.sec, s.mi); if (p && !s.speed) parts.push(p); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); return parts.join(' · '); }
+function cardioSetLabel(s){ const parts = []; if (s.ivl) { parts.push(mmss(s.sec)); parts.push(ivlLabel(s.ivl) + (s.ivl.done < s.ivl.rounds ? ', ' + s.ivl.done + ' done' : '')); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); return parts.join(' · '); } parts.push(mmss(s.sec)); if (s.speed) parts.push(s.speed + (isKg() ? ' km/h' : ' mph')); if (s.incline) parts.push(s.incline + '%'); if (s.mi) parts.push(dispD(s.mi) + ' ' + dUnit()); const p = paceLabel(s.sec, s.mi); if (p && !s.speed) parts.push(p); if (s.load) parts.push(dispW(s.load) + ' ' + wUnit() + ' pack'); if (s.hr) parts.push(s.hr + ' bpm'); return parts.join(' · '); }
 function durOf(w){ return Math.max(0, (w.end - w.start - (w.pausedTotal || 0)) / 1000); }
 function workoutMeta(w){ const parts = [durLabel(durOf(w))]; const v = volumeOf(w); if (v) parts.push(fmtVol(v) + ' ' + wUnit()); const c = cardioOf(w); if (c.mi) parts.push(dispD(c.mi) + ' ' + dUnit()); return parts.join(' · '); }
 function sumTiles(w){
@@ -910,7 +910,7 @@ function trackCard(){
   const on = scoreOn();
   return '<div class="card"><div class="h3" style="margin-bottom:4px">What you track</div><p class="small muted" style="margin:0 0 10px">Turn off the part of the app you do not use. Lifting or cardio stays on.</p><div class="toggles">' + chip('lift', 'Lifting', t.lift) + chip('cardio', 'Cardio', t.cardio) + '</div><div class="tiny muted" style="margin-top:10px">' + line + '</div>' +
     '<div class="divider" style="margin:12px 0"></div><div style="font-weight:600;margin-bottom:6px">Recovery</div><div class="toggles">' + REC_KINDS.map(k => '<button class="chip' + (state.settings.rec[k[0]] ? ' on' : '') + '" data-act="rec-kind" data-k="' + k[0] + '" aria-pressed="' + (state.settings.rec[k[0]] ? 'true' : 'false') + '">' + k[1] + (state.settings.rec[k[0]] ? ' ✓' : '') + '</button>').join('') + '</div><div class="tiny muted" style="margin-top:10px">' + (recoveryOn() ? 'Sessions log from Today in minutes, with a temperature if you want, and stay out of the score.' : 'Turn one on to log sessions from Today.') + '</div>' +
-    foodSettings() + waterSettings() + alcoholSettings() +
+    healthSettings() + foodSettings() + waterSettings() + alcoholSettings() +
     '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Athlete score</div><div class="tiny muted">' + (on ? 'The 0 to 100 score leads Progress and Today.' : (t.lift ? 'Off. Strength standards lead Progress and Today instead.' : 'Off. Progress leads with your cardio numbers.')) + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="score-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div></div>';
 }
 function waterSettings(){
@@ -1649,6 +1649,52 @@ function hyroxCard(){
     '<table class="goaltable"><thead><tr><th>Station</th><th class="num">Best</th><th class="num">Last</th></tr></thead><tbody>' + table + '</tbody></table>' +
     (ss.length > 1 ? '<div class="tiny muted" style="margin-top:8px">Totals: ' + ss.slice(-5).map(w => fmtShort(w.date) + ' ' + hms(w.hyrox.total) + (w.hyrox.type === 'full' ? '' : ' (' + (HYROX_TYPES.find(t => t[0] === w.hyrox.type) || [0, w.hyrox.type])[1].toLowerCase() + ')')).join(' · ') + '</div>' : '') + '</div>';
 }
+/* ---------- Apple Health: workouts recorded on the watch (or any app) come into the log on their own ----------
+   Read only, phone app only. Each Health workout becomes one cardio session here, matched to the library by its type,
+   remembered by its Health id so it is never added twice, and skipped when a session was already logged by hand
+   around the same time. */
+const HEALTH_MAP = {running: ['run', 'treadmill'], walking: ['walk', 'tmwalk'], hiking: ['hike'], cycling: ['bike', 'spinbike'], rowing: ['rower'], swimming: ['swim'], elliptical: ['elliptical'], stairs: ['stairs'], jumprope: ['jumprope'], hiit: ['hiit'], mixedcardio: ['circuit'], yoga: ['yoga'], pilates: ['pilates'], boxing: ['boxing'], kickboxing: ['kickboxing'], martialarts: ['martialarts'], soccer: ['soccer'], basketball: ['basketball'], tennis: ['tennis'], pickleball: ['pickleball'], golf: ['golfwalk'], climbing: ['climbing'], paddle: ['kayak'], surfing: ['surfing'], sailing: ['sailing'], skiing: ['skiing'], snowboarding: ['snowboarding'], xcski: ['xcski'], skating: ['iceskating'], wheelchair: ['walk']};
+const healthOn = () => NATIVE && !!(state.settings.health && state.settings.health.on);
+function healthSettings(){
+  if (!cardioOn()) return '';
+  const h = state.settings.health || {}, on = healthOn();
+  if (!NATIVE) return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Apple Health</div><div class="tiny muted">In the phone app, runs and rides recorded on your watch land in the log by themselves.</div></div></div>';
+  return '<div class="divider" style="margin:12px 0"></div><div class="between"><div class="grow"><div style="font-weight:600">Apple Health</div><div class="tiny muted">' + (on ? 'Workouts from Health come in when the app opens.' + (h.last ? ' Last check ' + relDay(keyOf(new Date(h.last))) + (h.count ? ', ' + h.count + ' imported so far.' : '.') : '') : 'Off. Turn it on and runs, rides, rows and swims recorded on your watch or other apps land in the log without typing.') + '</div></div><button class="chip' + (on ? ' on' : '') + '" data-act="health-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'On ✓' : 'Off') + '</button></div>' +
+    (on ? '<div class="row" style="margin-top:8px;gap:8px"><span class="tiny muted grow">Read only. Lifting stays here; strength workouts in Health are left out so nothing doubles.</span><button class="btn link small" data-act="health-import">Check now</button></div>' : '');
+}
+/* One Health workout to one session, or null when it is not something the log keeps or was already logged. */
+function healthToWorkout(x){
+  const ids = HEALTH_MAP[x.type]; if (!ids) return null;
+  const exId = x.indoor && ids[1] ? ids[1] : ids[0]; if (!CAT[exId]) return null;
+  const start = Math.round(x.start), end = Math.round(x.end || (x.start + x.duration * 1000)), sec = Math.max(60, Math.round(x.duration || (end - start) / 1000));
+  const date = keyOf(new Date(start)), near = state.workouts.some(w => !w.hk && Math.abs(w.start - start) < 20 * 60000 && w.entries.some(en => ex(en.ex).type === 'cardio'));
+  if (near) return null;
+  const set = {sec: sec, mi: x.meters ? Math.round(x.meters / 1609.34 * 100) / 100 : 0, t: end};
+  if (x.avgHr) set.hr = Math.round(x.avgHr); if (x.kcal) set.kcal = Math.round(x.kcal);
+  const e = ex(exId);
+  return {id: uid(), date: date, start: start, end: end, routine: null, name: e.name, prs: [], pausedTotal: 0, light: false, order: [{ex: exId}], entries: [{ex: exId, sets: [set]}], hk: x.id, src: x.source || 'Apple Health'};
+}
+async function healthImport(manual){
+  const B = Plug('Bearing'); if (!B || !healthOn()) return 0;
+  const h = state.settings.health; h.seen = h.seen || {};
+  const since = Math.max(h.last ? h.last - 2 * 86400000 : 0, Date.now() - 30 * 86400000);
+  let res; try { res = await B.health({action: 'workouts', since: since}); } catch (e) { if (manual) toast('Could not read Health: ' + (e && e.message ? e.message : 'unknown')); return 0; }
+  const list = (res && res.workouts) || []; let n = 0;
+  for (const x of list) { if (!x || !x.id || h.seen[x.id]) continue; const w = healthToWorkout(x); h.seen[x.id] = w ? w.date : '-'; if (!w) continue; state.workouts.push(w); n++; }
+  if (n) state.workouts.sort((a, b) => a.start - b.start);
+  const cutoff = dayBefore(todayKey(), 120); for (const k in h.seen) if (h.seen[k] !== '-' && h.seen[k] < cutoff) delete h.seen[k];
+  h.last = Date.now(); h.count = (h.count || 0) + n; save();
+  if (n) { try { achievements(); goalsCheck(); } catch (e) {} render(); toast(n + ' workout' + (n === 1 ? '' : 's') + ' from Apple Health'); }
+  else if (manual) toast('Nothing new in Health');
+  return n;
+}
+async function healthToggle(){
+  const h = state.settings.health = state.settings.health || {on: false, last: 0, seen: {}};
+  if (h.on) { h.on = false; save(); render(); return; }
+  const B = Plug('Bearing'); if (!B) { toast('Apple Health needs the phone app'); return; }
+  try { const st = await B.health({action: 'status'}); if (st && st.available === false) { toast('Health is not available on this device'); return; } await B.health({action: 'request'}); } catch (e) { toast('Health: ' + (e && e.message ? e.message : 'not available')); return; }
+  h.on = true; save(); render(); await healthImport(true);
+}
 function renderModal(){
   if (!sheet) { modalEl.innerHTML = ''; return; }
   let inner = '';
@@ -2325,6 +2371,8 @@ app.addEventListener('click', e => {
     case 'target-open': { const a = state.active, en = a && a.entries[i]; if (!en) break; const r = a.routine ? routine(a.routine) : null, it = r ? r.items.find(x => x.ex === en.ex) : null; sheet = {type: 'target', i: i, toRoutine: false, orig: it ? Object.assign({}, it) : null}; renderModal(); break; }
     case 'achv-open': sheet = {type: 'achv'}; renderModal(); break;
     case 'goal-new': sheet = {type: 'goal', id: null, draft: newGoal('lift')}; renderModal(); break;
+    case 'health-toggle': healthToggle(); break;
+    case 'health-import': healthImport(true); break;
     case 'hx-start': hyroxStart(t.dataset.type); break;
     case 'hx-next': hyroxNext(); break;
     case 'hx-undo': hyroxUndo(); break;
@@ -2920,8 +2968,9 @@ try { if (!gateOn()) achievements(); } catch (e) {}
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'acct-pw' && !syncUi.busy) { e.preventDefault(); doAuth('in'); } });
 render(); renderModal(); nativeBoot();
 if (signedIn() && syncReady()) syncPull({});
+if (healthOn()) setTimeout(() => healthImport(false), 1500);
 if (state.active && state.ui.view === 'workout') keepAwake(true);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); else { if (signedIn() && syncReady()) syncPull({}); if (state.active && state.ui.view === 'workout') keepAwake(true); if (state.timer) renderRest(); if (actx && actx.state !== 'running') { try { actx.resume(); } catch (e) {} } } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); else { if (signedIn() && syncReady()) syncPull({}); if (healthOn()) healthImport(false); if (state.active && state.ui.view === 'workout') keepAwake(true); if (state.timer) renderRest(); if (actx && actx.state !== 'running') { try { actx.resume(); } catch (e) {} } } });
 window.addEventListener('pagehide', saveNow);
 window.addEventListener('online', () => { if (signedIn() && syncReady()) syncPull({}).then(() => syncPush()); });
 try {

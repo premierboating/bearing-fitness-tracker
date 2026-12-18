@@ -58,12 +58,15 @@ A daily water goal from your body weight and the day's training, with quick-add 
 EXERCISE LIBRARY
 More than 800 movements with how-to notes, plus your own custom exercises.
 
+APPLE HEALTH
+Runs, rides, rows and swims recorded on your watch land in the log on their own, with distance, time and heart rate. Read only, and lifting stays in Bearing so nothing doubles.
+
 YOUR DATA STAYS YOURS
 Everything works offline on your phone. Add a free account to sync between devices and restore after a reinstall. Export or delete your data at any time.
 
 ## Keywords [100]
 
-workout,strength,lifting,gym,coach,running,marathon,hyrox,rest timer,one rep max,macros,routine,tracker
+workout,strength,lifting,gym,coach,running,marathon,hyrox,rest timer,macros,routine,tracker
 
 ## What's new (first version)
 
@@ -76,6 +79,7 @@ Data collection: Yes, when the optional account is used.
 - Contact info > Email address: collected, linked to the user, used for app functionality (the account). Not used for tracking.
 - Health & Fitness > Fitness: collected (workouts, cardio, recovery sessions), linked to the user, app functionality.
 - Health & Fitness > Health: collected (body weight, water intake, food and drinks logged), linked to the user, app functionality.
+- Health & Fitness > Fitness also covers workouts read from Apple Health (6.2) when the user turns that on; they are stored in the user's own log like any other session. Answer the HealthKit questions in App Review: read only, no sharing, no advertising use.
 - User content > Other user content: collected (feedback form messages), not linked to the user, app functionality.
 
 No analytics, no advertising, no tracking. Answer "No" to "Do you or your third-party partners use data for tracking".
